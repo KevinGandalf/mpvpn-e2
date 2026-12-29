@@ -9,6 +9,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-e2/internal/engine"
 	"github.com/KevinGandalf/mpvpn-e2/internal/netcfg"
+	"github.com/KevinGandalf/mpvpn-e2/internal/split"
 )
 
 // Tunnel is a stored WireGuard file or OpenVPN profile.
@@ -33,6 +34,8 @@ type Config struct {
 	Locked bool `json:"locked"`
 	// Blocker is the ad blocker, off by default.
 	Blocker sinkhole.Config `json:"blocker"`
+	// Split are the exceptions from the usual spread, first match wins.
+	Split []split.Rule `json:"split"`
 }
 
 func (c Config) mode() netcfg.Mode { return netcfg.Mode{Kill: c.KillSwitch} }

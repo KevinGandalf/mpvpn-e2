@@ -40,6 +40,7 @@ Anmelden geht nur mit dem Code vom Fernseher.
 - Umschalten, wenn ein Tunnel ausfällt
 - Kill-Switch, der auch nach einem Absturz, bei einem Update und beim Hochfahren sperrt
 - Namensauflösung durch die Tunnel, IPv6 ins Internet gesperrt
+- Split-Tunneling: Dienste, Domains, Adressen oder Programme ohne VPN oder über einen bestimmten Tunnel (Webseite)
 - Werbeblocker, Lecktest, Systemprüfung
 
 ## Grenzen
@@ -53,7 +54,7 @@ Anmelden geht nur mit dem Code vom Fernseher.
 - 32-Bit-ARM und MIPS verschlüsseln in reiner Software. Wie schnell das auf einem Receiver ist, ist noch nicht gemessen.
 - Die Webseite ist nicht verschlüsselt. Nutze sie nur im eigenen Netz.
 - Die privaten Schlüssel liegen in `/etc/mpvpn-e2` (nur für root lesbar) und damit auch in der Sicherung von openATV.
-- Getrennte Wege je Programm (Split-Tunneling) gibt es noch nicht.
+- Split-Tunneling nach Programm unterscheidet keine Plugins: Sie laufen alle in Enigma2. Nimm dafür Domains oder Dienste.
 
 ## Wenn etwas klemmt
 

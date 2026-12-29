@@ -26,6 +26,9 @@ copy transport config.go packet.go shadowsocks.go
 copy geo geo.go
 copy proxy splice.go
 copy sinkhole config.go engine.go mac.go names.go stats.go
+copy presets presets.go
+rm -rf "$dst/presets/builtin"
+cp -R "$src/internal/presets/builtin" "$dst/presets/builtin"
 copy balancer balancer.go failover.go leastconn.go lowestrtt.go sticky.go
 # Not copied: uplink types and binds that need Linux or are out of scope
 # (IPsec, Tailscale, provider clients, obfuscation).
@@ -42,6 +45,14 @@ sed -i '/^\t"fmt"$/d' "$dst/uplink/tunnel.go"
 # AmneziaWG must use our bind too: its own one is not tied to the network card,
 # so its packets would run into the tunnels themselves.
 sed -i 's/} else if !amnezia || usesObfuscation(uapiConf) {/} else {/; /} \/\/ else AmneziaWG on its own UDP bind/s/ \/\/.*//' "$dst/uplink/wireguard.go"
+
+# From the rules only the domain patterns: the rest needs MPVPN's configuration.
+mkdir -p "$dst/rules"
+{
+	printf '// Package rules matches domain patterns.\npackage rules\n\nimport (\n\t"path"\n\t"strings"\n)\n\n'
+	awk '/^\/\/ matchDomain implements/ {on=1} /^\/\/ ValidDomainPattern/ {exit} on {print}' "$src/internal/rules/rules.go" |
+		sed 's/matchDomain/MatchDomain/g'
+} >"$dst/rules/match.go"
 
 rm -rf third_party/amneziawg-go
 mkdir -p third_party

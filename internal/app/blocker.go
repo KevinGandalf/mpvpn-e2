@@ -12,6 +12,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/uplink"
+	"github.com/KevinGandalf/mpvpn-e2/internal/winsys"
 )
 
 // The ad blocker (internal/core/sinkhole, from MPVPN). Its lists are fetched
@@ -112,6 +113,7 @@ func (a *App) editBlocker(f func(c *sinkhole.Config) error) error {
 	})
 	if err == nil {
 		a.applyBlocker(a.config().Blocker)
+		winsys.FlushDNS()
 	}
 	return err
 }
