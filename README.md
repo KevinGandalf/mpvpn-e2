@@ -1,7 +1,7 @@
 # MPVPN für Enigma2
 
 Plugin für Linux-Receiver mit openATV und ähnlichen Images. Es schickt den Internetverkehr des Receivers durch
-mehrere WireGuard-Tunnel gleichzeitig, mit Kill-Switch. Aufbau wie bei [WireFlow](https://github.com/keggy6893/WireFlow),
+mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig, mit Kill-Switch. Aufbau wie bei [WireFlow](https://github.com/keggy6893/WireFlow),
 Funktionen wie bei MPVPN Lite für Windows.
 
 **Stand: Prototyp.** Geprüft in simulierten Netzen und auf emulierten ARM- und MIPS-Prozessoren, noch auf keinem echten Receiver.
@@ -28,13 +28,15 @@ Gebraucht werden ein Image mit Python 3, der TUN-Treiber (haben alle geprüften 
 | Blau | QR-Code und Ziffern für das Handy |
 | OK | Tunnel ein- oder ausschalten, an die erste Stelle setzen, löschen, aus einer Datei hinzufügen |
 
-Tunnel kommen als WireGuard- oder AmneziaWG-Datei (`.conf`) auf den Receiver: über das Handy, von einem USB-Stick oder aus `/tmp`.
+Tunnel kommen als WireGuard- oder AmneziaWG-Datei (`.conf`) oder als OpenVPN-Profil (`.ovpn`) auf den Receiver: über das Handy, von einem
+USB-Stick oder aus `/tmp`. Zertifikate und Schlüssel, die ein OpenVPN-Profil als eigene Dateien nennt, wählt man am Handy mit aus oder legt sie
+neben das Profil. Nach Benutzername und Passwort fragt MPVPN, wenn das Profil sie braucht.
 Alle Einstellungen, auch Listen und Ausnahmen des Werbeblockers, gibt es auf der Webseite des Receivers (`http://<Adresse>:7878`).
 Anmelden geht nur mit dem Code vom Fernseher.
 
 ## Was es kann
 
-- bis zu 10 Tunnel gleichzeitig, verteilt je Webseite, nach Last, nach Antwortzeit oder als Reserve
+- bis zu 10 Tunnel gleichzeitig, WireGuard, AmneziaWG und OpenVPN gemischt, verteilt je Webseite, nach Last, nach Antwortzeit oder als Reserve
 - Umschalten, wenn ein Tunnel ausfällt
 - Kill-Switch, der auch nach einem Absturz, bei einem Update und beim Hochfahren sperrt
 - Namensauflösung durch die Tunnel, IPv6 ins Internet gesperrt
@@ -47,6 +49,7 @@ Anmelden geht nur mit dem Code vom Fernseher.
   das sich fest an die Netzwerkkarte bindet oder den Router direkt nach Namen fragt, kommt daran vorbei.
 - Solange MPVPN verbunden ist, ist der Receiver aus dem Internet nicht über eine Portfreigabe erreichbar. Im eigenen Netz schon.
 - Nur IPv4 geht durch die Tunnel.
+- OpenVPN: kein TAP, keine Komprimierung, keine `.p12`-Dateien, kein Schlüssel mit Kennwort. Das Passwort liegt mit im gespeicherten Profil.
 - 32-Bit-ARM und MIPS verschlüsseln in reiner Software. Wie schnell das auf einem Receiver ist, ist noch nicht gemessen.
 - Die Webseite ist nicht verschlüsselt. Nutze sie nur im eigenen Netz.
 - Die privaten Schlüssel liegen in `/etc/mpvpn-e2` (nur für root lesbar) und damit auch in der Sicherung von openATV.

@@ -48,7 +48,7 @@ def control(cpu, version):
     return "\n".join((
         "Package: enigma2-plugin-extensions-mpvpn", "Version: " + version, "Section: extra", "Priority: optional",
         "Architecture: all", "Maintainer: MPVPN <https://mpvpn.dev>", "License: GPL-3.0-only", "Recommends: kernel-module-tun",
-        "Description: MPVPN - mehrere WireGuard-Tunnel gleichzeitig, mit Kill-Switch (" + cpu + ")", ""))
+        "Description: MPVPN - mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig, mit Kill-Switch (" + cpu + ")", ""))
 
 
 def build(cpu, version, out):

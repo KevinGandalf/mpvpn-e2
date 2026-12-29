@@ -262,6 +262,10 @@ type request struct {
 	Name string `json:"name"`
 	Conf string `json:"conf"`
 	On   bool   `json:"on"`
+	// OpenVPN
+	Files []app.File `json:"files"`
+	User  string     `json:"user"`
+	Pass  string     `json:"pass"`
 }
 
 func (s *Server) routes(m *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
@@ -300,7 +304,7 @@ func (s *Server) routes(m *http.ServeMux, guard func(http.HandlerFunc) http.Hand
 	do("connect", func(request) error { return s.App.Connect() })
 	do("disconnect", func(request) error { return s.App.Disconnect() })
 	do("lock", func(request) error { return s.App.Lock() })
-	do("tunnel/add", func(q request) error { return s.App.Add(q.Name, q.Conf) })
+	do("tunnel/add", func(q request) error { return s.App.AddWith(q.Name, q.Conf, q.Files, q.User, q.Pass) })
 	do("tunnel/remove", func(q request) error { return s.App.Remove(q.Name) })
 	do("tunnel/enable", func(q request) error { return s.App.Enable(q.Name, q.On) })
 	do("tunnel/first", func(q request) error { return s.App.First(q.Name) })

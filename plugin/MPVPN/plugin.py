@@ -24,7 +24,7 @@ def sessionStart(reason, **kwargs):
 
 
 def Plugins(**kwargs):
-	text = "Mehrere WireGuard-Tunnel gleichzeitig, mit Kill-Switch"
+	text = "Mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig, mit Kill-Switch"
 	return [
 		PluginDescriptor(name="MPVPN", description=text, where=PluginDescriptor.WHERE_PLUGINMENU, icon="plugin.png", fnc=main),
 		PluginDescriptor(name="MPVPN", description=text, where=PluginDescriptor.WHERE_EXTENSIONSMENU, fnc=main),
