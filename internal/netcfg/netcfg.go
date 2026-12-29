@@ -1,8 +1,9 @@
 // Package netcfg sets up the receiver's network: the virtual card, its routes,
 // the name server, the kill switch, and it follows the physical network.
 //
-// It uses nothing but TUN and plain routes, because that is all the kernels of
-// Enigma2 receivers have in common: no nftables, no policy routing.
+// It relies on nothing but TUN and plain routes, because that is all the kernels
+// of Enigma2 receivers have in common: no nftables. Policy routing, where the
+// kernel has it, closes two more gaps (guard.go).
 //
 //   - Two routes, 0.0.0.0/1 and 128.0.0.0/1, lead into the virtual card. They
 //     win against the router's default route, which stays untouched. The own
@@ -122,6 +123,9 @@ func blockIPv6() error {
 	if err := netlink.RouteReplace(route6()); err != nil && !errors.Is(err, unix.EEXIST) {
 		return fmt.Errorf("IPv6 sperren: %w", err)
 	}
+	if err := setRules(netlink.FAMILY_V6, prioOwn6, prioNet6, rules6()); err != nil {
+		slog.Debug("no IPv6 rules", "error", err)
+	}
 	return nil
 }
 
@@ -130,6 +134,7 @@ func freeIPv6() {
 		if err := netlink.RouteDel(route6()); err != nil && !errors.Is(err, unix.ESRCH) {
 			slog.Warn("IPv6 stays blocked", "error", err)
 		}
+		setRules(netlink.FAMILY_V6, prioOwn6, prioNet6, nil)
 	}
 }
 
@@ -244,6 +249,11 @@ func Engage() error {
 	if err := blockIPv6(); err != nil {
 		return err
 	}
+	c, _ := physical()
+	dns, _ := routerDNS(c.gw)
+	if err := closeGaps(c, dns, true); err != nil {
+		return err
+	}
 	if err := takeResolv(); err != nil {
 		slog.Warn("name server", "error", err)
 	}
@@ -260,6 +270,7 @@ func Release() error {
 func release() error {
 	restoreFilter()
 	freeIPv6()
+	openGaps()
 	if c, err := physical(); err == nil && c.index != 0 {
 		netlink.RouteDel(multicastRoute(c.index))
 	}
@@ -325,6 +336,15 @@ func (n *Net) refresh(first bool) {
 	n.phys, n.dns, n.suffix = c, dns, suffix
 	if n.capturing {
 		n.keep(changed)
+	} else { // locked, by hand or by an earlier run: the tunnels need a way out
+		state.Lock()
+		if locked, err := routesInPlace(); err == nil && locked {
+			n.gaps(true)
+			if err := blockIPv6(); err != nil {
+				slog.Warn("network", "error", err)
+			}
+		}
+		state.Unlock()
 	}
 	n.mu.Unlock()
 	if dnsChanged {
@@ -336,6 +356,13 @@ func (n *Net) refresh(first bool) {
 	if changed || dnsChanged {
 		slog.Info("network: physical connection", "card", c.name, "gateway", c.gw, "dns", dns)
 		n.onNet(suffix)
+	}
+}
+
+// gaps needs n.mu and state.
+func (n *Net) gaps(refuse bool) {
+	if err := closeGaps(n.phys, n.dns, refuse); err != nil {
+		slog.Warn("network", "error", err)
 	}
 }
 
@@ -360,6 +387,9 @@ func (n *Net) keep(changed bool) {
 		slog.Warn("network: routes were gone, setting them again")
 		n.modeErr = setup(n.mtu)
 	}
+	// Without the kill switch a crash has to end in a normal connection, and
+	// the refusal would stay.
+	n.gaps(n.mode.Kill)
 	if err := blockIPv6(); err != nil {
 		slog.Warn("network", "error", err)
 	}
@@ -463,6 +493,9 @@ func (n *Net) Protect(mode Mode) error {
 	if n.modeErr = persist(state.tun, mode.Kill); n.modeErr == nil {
 		n.mode = mode
 		slog.Info("protection", "kill_switch", mode.Kill)
+		if n.capturing {
+			n.gaps(mode.Kill)
+		}
 	}
 	return n.modeErr
 }

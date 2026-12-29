@@ -46,8 +46,11 @@ Anmelden geht nur mit dem Code vom Fernseher.
 ## Grenzen
 
 - Geschützt ist nur der Receiver selbst, nicht andere Geräte im Haus.
-- Der Kill-Switch arbeitet mit Routen, weil den meisten Receiver-Kernels eine passende Firewall fehlt. Ein Programm mit Root-Rechten,
-  das sich fest an die Netzwerkkarte bindet oder den Router direkt nach Namen fragt, kommt daran vorbei.
+- Der Kill-Switch arbeitet mit Routen und Regeln, weil den meisten Receiver-Kernels eine passende Firewall fehlt. Er hält auch Programme auf,
+  die sich fest an die Netzwerkkarte binden oder den Router direkt nach Namen fragen. Vorbei kommt nur, wer beides zugleich tut, oder ein
+  Programm mit Root-Rechten, das Routen, Regeln oder die Markierung von MPVPN absichtlich benutzt.
+- Fehlt dem Kernel das Policy-Routing (9 von 196 geprüften Konfigurationen in oe-alliance-core) oder ist der Kill-Switch aus, hält er fest
+  gebundene Programme nicht auf. Die Systemprüfung sagt es.
 - Solange MPVPN verbunden ist, ist der Receiver aus dem Internet nicht über eine Portfreigabe erreichbar. Im eigenen Netz schon.
 - Nur IPv4 geht durch die Tunnel.
 - OpenVPN: kein TAP, keine Komprimierung, keine `.p12`-Dateien, kein Schlüssel mit Kennwort. Das Passwort liegt mit im gespeicherten Profil.

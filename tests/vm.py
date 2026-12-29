@@ -44,19 +44,24 @@ for i in $(seq 60); do W=$(who); [ "$W" = tunnel ] && break; sleep 1; done
 ok "through the tunnel ($W)" '[ "$W" = tunnel ]'
 ok "clock was set forward" '[ $(date +%Y) -ge 2026 ]'
 ok "name through the tunnel" 'nslookup probe.example.com > /tmp/ns 2>&1; grep -q 9.9.9.9 /tmp/ns || { cat /tmp/ns; false; }'
+ok "tied to the network card: no way out" '! ip route get 9.9.9.9 oif eth0 2>&1 | grep -q via'; ip rule
+ok "tied to the network card: IPv6 blocked" '! ping6 -c1 -W2 -I eth0 2606:4700::1111 >/dev/null 2>&1 && ! ip -6 route get 2606:4700::1111 oif eth0 2>&1 | grep -q via'; ip -6 rule
+ok "IPv6 still blocked for the others, own network free" 'ping6 -c1 -W2 2606:4700::1111 2>&1 | grep -qi unreachable && ip -6 route get 2001:db8::9 oif eth0 | grep -q "dev eth0"'
+ok "router asked for a name: answered by the tunnel" 'nslookup probe2.example.com 10.0.2.3 > /tmp/ns 2>&1; grep -q 9.9.9.9 /tmp/ns || { cat /tmp/ns; false; }'
+ok "router reachable" 'ping -c1 -W3 10.0.2.2 >/dev/null'
 grep VmRSS /proc/$P/status
 T=$(cut -d. -f1 /proc/uptime); wget -q -O /dev/null http://9.9.9.9/big; E=$(cut -d. -f1 /proc/uptime); echo "      4 MB in $((E-T)) s (emulated CPU)"
 kill -9 $P; sleep 1
 ok "killed: blocked" '[ "$(who 9.9.9.9 3)" = blocked ]'
 ok "killed: IPv6 blocked" 'ping6 -c1 -W2 2606:4700::1111 2>&1 | grep -qi unreachable'
-ok "killed: own network reachable" 'ping -c1 -W2 10.0.2.2 >/dev/null'
+ok "killed: own network reachable" 'ping -c1 -W2 -I eth0 10.0.2.2 >/dev/null'
 $B & P=$!
 for i in $(seq 60); do W=$(who); [ "$W" = tunnel ] && break; sleep 1; done
 ok "connected again" '[ "$W" = tunnel ]'
 $B -quit; ok "ended: still locked" '[ "$(who 9.9.9.9 3)" = blocked ]'
 $B -unlock
 sleep 1; W=$(who); ok "unlocked: direct ($W)" '[ "$W" = direct ]'
-ok "nothing left" '! ip addr | grep -q mpvpn0 && ! ip -6 route | grep -q 2000::/3 && grep -q 10.0.2.3 /etc/resolv.conf'
+ok "nothing left" '! ip addr | grep -q mpvpn0 && ! ip -6 route | grep -q 2000::/3 && ! ip route | grep -q unreachable && ! ip rule | grep -q 535 && ! ip -6 rule | grep -q 535 && grep -q 10.0.2.3 /etc/resolv.conf'
 """
 
 # opkg of OpenWrt wants the three parts of the package in a tar.gz instead of ar

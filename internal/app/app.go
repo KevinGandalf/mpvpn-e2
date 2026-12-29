@@ -267,6 +267,7 @@ func (a *App) connect() error {
 	if err != nil {
 		return fail(err)
 	}
+	eng.Near = netcfg.Near
 	suffix.Lock()
 	r.eng = eng
 	s := suffix.s

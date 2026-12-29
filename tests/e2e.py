@@ -123,7 +123,8 @@ def main():
     open("/etc/netns/e2box/resolv.conf", "w").write(first)
     link("box", "eth0", "192.168.1.50/24", "router", "lan", "192.168.1.1/24")
     for i in (1, 2): link("router", f"w{i}", f"10.1.{i}.1/24", f"s{i}", "e", f"10.1.{i}.2/24")
-    sh("sysctl -qw net.ipv4.ip_forward=1", "router")
+    # arp_ignore: the "internet" addresses on this router must not answer as neighbours
+    sh("sysctl -qw net.ipv4.ip_forward=1 net.ipv4.conf.all.arp_ignore=1", "router")
     for n in ("router", "s1", "s2"): sh("ip addr add 9.9.9.9/32 dev lo; ip addr add 1.1.1.1/32 dev lo", n)
     for i in (1, 2): sh(f"ip route add default via 10.1.{i}.1", f"s{i}")
     sh("ip route add default via 192.168.1.1; sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.eth0.rp_filter=1", "box")
@@ -145,7 +146,10 @@ def main():
     ok("strict rp_filter handled", sh("cat /proc/sys/net/ipv4/conf/eth0/rp_filter", "box") == "2")
     ok("multicast stays in the own network", "eth0" in sh("ip route get 239.255.255.250", "box"), sh("ip route get 239.255.255.250", "box"))
     six = sh("ip -6 route show 2000::/3; ip -6 route show table all | head -5", "box", check=False)
-    if os.path.exists("/proc/net/if_inet6"): ok("IPv6 refused", "unreachable" in six, six[:100])
+    if os.path.exists("/proc/net/if_inet6"): 
+        ok("IPv6 refused", "unreachable" in six, six[:100])
+        v6 = sh("ip -6 addr add 2001:db8:1::5/64 dev eth0 nodad; ip -6 route add default via fe80::1 dev eth0; ip -6 route get 2606:4700::1111 oif eth0 2>&1; echo; ip -6 route get 2001:db8:1::9 oif eth0 2>&1", "box", check=False)
+        ok("IPv6 refused, tied to the card", "nreachable" in v6.split("\n\n")[0] and "dev eth0" in v6.split("\n\n")[-1], v6)
     chk = {c["id"]: c["state"] for c in api("check")}
     ok("system check", all(v == "ok" for v in chk.values()), str(chk))
 
@@ -157,6 +161,16 @@ def main():
     ok("both tunnels at once", seen.count("s1") == 3 and seen.count("s2") == 3, str(seen))
     api("strategy", {"name": "failover"})
 
+    # programs that try to get past the tunnels
+    card = lambda host="9.9.9.9": sh(f"curl -s -m 2 --interface eth0 http://{host}/", "box", check=False) or "blocked"
+    def ask(name, bind=""):
+        q = "import socket,sys;s=socket.socket(2,2);s.settimeout(3)\n" + bind + f"\ns.sendto(b'\\0\\1\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0\\5{name}\\7example\\3com\\0\\0\\1\\0\\1',('192.168.1.1',53));s.recv(999);print('answer')"
+        return sh([sys.executable, "-c", q], "box", check=False)
+    ok("tied to the network card: blocked", card() == "blocked" and card("200.1.1.1") == "blocked", card())
+    ok("tied to the network card: own network reachable", card("192.168.1.1") == "router")
+    ok("router asked for a name: answered through the tunnel", ask("lausc") == "answer" and "lausc" not in direct_dns() and any("lausc" in open(f"{T}/s{i}.log").read() for i in (1, 2)))
+    ok("router reachable by ping", "1 received" in sh("ping -c1 -W3 192.168.1.1", "box", check=False))
+
     sh("ip link set e down", "s1"); t0 = time.time()
     r = until(who, "s2", 60); ok("failover to tunnel 2", r == "s2", f"{r} after {time.time()-t0:.0f} s")
     sh("ip link set e down", "s2")
@@ -167,8 +181,11 @@ def main():
     open("/etc/netns/e2box/resolv.conf", "w").write("nameserver 192.168.1.1\n# dhcp\n")
     ok("DHCP rewrites resolv.conf: repaired", "198.18.53.2" in until(resolv, lambda v: "198.18" in v, 8))
     sh("ip route del 0.0.0.0/1", "box")
-    ok("route deleted: repaired", "mpvpn0" in until(lambda: sh("ip route get 9.9.9.9", "box"), lambda v: "mpvpn0" in v, 8))
+    ok("route deleted: nothing slips out", who() != "router")
+    ok("route deleted: repaired", "mpvpn0" in until(lambda: sh("ip route get 9.9.9.9", "box", check=False), lambda v: "mpvpn0" in v, 8))
     n0 = len(re.findall("probe", direct_dns()))
+    sh("ip rule del pref 5350; ip route flush table 5350", "box")
+    ok("rules deleted: repaired", "5350" in until(lambda: sh("ip rule", "box"), lambda v: "5350" in v, 8) and until(who, lambda v: v[0] == "s", 40)[0] == "s", who())
     sh("ip link set eth0 down; ip link set eth0 up; ip route add default via 192.168.1.1", "box")
     ok("cable out and in", until(who, lambda v: v[0] == "s", 60)[0] == "s", who())
 
@@ -190,6 +207,7 @@ def main():
     d.kill(); d.wait(); time.sleep(.5)
     ok("killed: blocked", who() == "blocked" and who("1.1.1.1") == "blocked")
     ok("killed: own network reachable", who("192.168.1.1") == "router")
+    ok("killed: nor tied to the card, nor by asking the router", card() == "blocked" and ask("spion") != "answer" and "spion" not in direct_dns())
     ok("killed: no name leaves", who("probe2.example.com") == "blocked" and "probe2" not in direct_dns())
     d = daemon()
     ok("restarted: connects by itself", until(who, lambda v: v[0] == "s", 40)[0] == "s", who())
@@ -219,11 +237,11 @@ def main():
     ok("leak test sees its DNS probes", next(x for x in leak["results"] if x["id"] == "dns")["state"] == "ok")
 
     s = api("lock", {})
-    ok("locked by hand", s["locked"] and who() == "blocked")
+    ok("locked by hand", s["locked"] and who() == "blocked" and card() == "blocked")
     sh("ip route del 128.0.0.0/1", "box"); 
     s = api("disconnect", {})
     ok("released", not s["locked"] and who() == "router" and "192.168.1.1" in resolv(), resolv())
-    ok("nothing left", "mpvpn0" not in sh("ip addr; ip route", "box") and "unreachable" not in sh("ip -6 route", "box", check=False))
+    ok("nothing left", not re.search("mpvpn0|unreachable|535[0-9]", sh("ip addr; ip route show table all; ip rule; ip -6 rule 2>/dev/null; true", "box")) and card() == "router" and "unreachable" not in sh("ip -6 route", "box", check=False))
     # a crash loses the old value, so start from a clean one
     sh("sysctl -qw net.ipv4.conf.eth0.rp_filter=1", "box"); api("connect", {}); api("disconnect", {})
     ok("rp_filter restored", sh("cat /proc/sys/net/ipv4/conf/eth0/rp_filter", "box") == "1")
