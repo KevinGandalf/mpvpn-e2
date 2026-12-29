@@ -23,6 +23,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/metrics"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/proxy"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/uplink"
+	"github.com/KevinGandalf/mpvpn-e2/internal/split"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
@@ -80,6 +81,37 @@ type Engine struct {
 	total  metrics.Counter
 	udp    chan struct{}
 	DNS    *DNS
+	direct metrics.Counter
+
+	// Split are the exceptions from the usual spread (nil: none).
+	Split atomic.Pointer[split.Table]
+	// Owner names the program behind one of the receiver's connections (nil:
+	// unknown).
+	Owner atomic.Pointer[func(udp bool, local netip.AddrPort) string]
+}
+
+// Direct counts what went past the tunnels because a rule says so.
+func (e *Engine) Direct() *metrics.Counter { return &e.direct }
+
+// connect makes the connection the way the rules want it, and says which
+// counter it belongs to.
+func (e *Engine) connect(network string, dst netip.Addr, dstPort uint16, local netip.AddrPort) (net.Conn, *metrics.Counter, error) {
+	target := netip.AddrPortFrom(dst, dstPort).String()
+	d := e.Split.Load().Match(e.DNS.hostOf(dst), dst, func() string {
+		if f := e.Owner.Load(); f != nil {
+			return (*f)(network == "udp", local)
+		}
+		return ""
+	})
+	if d.Direct {
+		// Never through a tunnel instead: the user chose the own line.
+		ctx, cancel := context.WithTimeout(context.Background(), dialTotal)
+		defer cancel()
+		c, err := uplink.DialPhysical(ctx, network, target)
+		return c, &e.direct, err
+	}
+	c, err := e.dial(network, dst, target, d.Tunnel)
+	return c, &e.total, err
 }
 
 // New starts an engine on ep. It serves DNS itself for every query that
@@ -178,12 +210,16 @@ func (e *Engine) hasOther(tried map[string]bool) bool {
 var errNoTunnel = errors.New("no working tunnel")
 
 // dial connects through the chosen tunnel and, when that fails, the others.
-func (e *Engine) dial(network string, dst netip.Addr, target string) (net.Conn, error) {
+// first is the tunnel a rule asks for ("" = none does).
+func (e *Engine) dial(network string, dst netip.Addr, target, first string) (net.Conn, error) {
 	deadline := time.Now().Add(dialTotal)
 	tried := map[string]bool{}
 	err := errNoTunnel
 	for {
-		up := e.pick(dst, tried)
+		up := e.ups.Get(first)
+		if up == nil || !up.Healthy() || tried[first] {
+			up = e.pick(dst, tried)
+		}
 		left := time.Until(deadline)
 		if up == nil || left <= 0 {
 			return nil, err
@@ -226,10 +262,11 @@ func (e *Engine) tcp(r *tcp.ForwarderRequest) {
 	}
 	var out net.Conn
 	var err error
+	count := &e.total
 	if dns {
 		out, err = e.DNS.dialTCP()
 	} else {
-		out, err = e.dial("tcp", dst, netip.AddrPortFrom(dst, id.LocalPort).String())
+		out, count, err = e.connect("tcp", dst, id.LocalPort, netip.AddrPortFrom(addr(id.RemoteAddress), id.RemotePort))
 	}
 	if err != nil {
 		r.Complete(true)
@@ -243,16 +280,16 @@ func (e *Engine) tcp(r *tcp.ForwarderRequest) {
 		return
 	}
 	r.Complete(false)
-	e.total.AddRequest()
-	e.total.IncActive()
+	count.AddRequest()
+	count.IncActive()
 	go func() {
-		defer e.total.DecActive()
+		defer count.DecActive()
 		client := gonet.NewTCPConn(&wq, ep)
 		if dns && e.DNS.filter().on() {
 			e.DNS.filterTCP(client, out)
 			return
 		}
-		proxy.SpliceTCP(client, out, &e.total, tcpIdle)
+		proxy.SpliceTCP(client, out, count, tcpIdle)
 	}()
 }
 
@@ -281,15 +318,15 @@ func (e *Engine) udpFlow(r *udp.ForwarderRequest) bool {
 			e.DNS.serveUDP(client)
 			return
 		}
-		out, err := e.dial("udp", dst, netip.AddrPortFrom(dst, id.LocalPort).String())
+		out, count, err := e.connect("udp", dst, id.LocalPort, netip.AddrPortFrom(addr(id.RemoteAddress), id.RemotePort))
 		if err != nil {
 			client.Close()
 			return
 		}
-		e.total.AddRequest()
-		e.total.IncActive()
-		defer e.total.DecActive()
-		proxy.SpliceUDP(client, out, &e.total, udpIdle)
+		count.AddRequest()
+		count.IncActive()
+		defer count.DecActive()
+		proxy.SpliceUDP(client, out, count, udpIdle)
 	}()
 	return true
 }

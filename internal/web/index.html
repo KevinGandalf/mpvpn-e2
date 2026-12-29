@@ -12,7 +12,7 @@ h2{font-size:1.1rem}p{margin:.4rem 0}.muted{color:var(--muted)}.small{font-size:
 details.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:0 1.2rem;margin:1rem 0}
 summary{cursor:pointer}details.card>summary{display:flex;align-items:center;gap:.6rem;padding:.9rem 0;list-style:none}details.card>summary::-webkit-details-marker{display:none}
 details.card>summary::before{content:"";width:.5rem;height:.5rem;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;margin:0 .2rem}details.card[open]>summary::before{transform:rotate(45deg)}
-details.card[open]{padding-bottom:1rem}summary h2{margin:0;flex:1}summary .hint{color:var(--muted);font-size:.88rem;text-align:right}details.sub{border-top:1px solid var(--border);padding:.6rem 0}
+details.card[open]{padding-bottom:1rem}summary h2{margin:0;flex:1}summary .hint{color:var(--muted);font-size:.88rem;text-align:right}.low{min-height:4.5rem}.chips{margin:.4rem 0}.chips button{padding:.15rem .6rem;font-size:.88rem}#sprogram{margin-bottom:.4rem}details.sub{border-top:1px solid var(--border);padding:.6rem 0}
 button,select,input,textarea{font:inherit;color:inherit}
 button{padding:.45rem .9rem;border:1px solid var(--border);border-radius:8px;background:transparent;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
@@ -56,6 +56,18 @@ textarea{font-family:Consolas,monospace;font-size:.85rem;min-height:9rem}label{d
 <label for="bdeny">Immer sperren, ein Name je Zeile</label><textarea id="bdeny" spellcheck="false" autocomplete="off"></textarea>
 <p><button id="bnames" type="button">Namen übernehmen</button></p>
 <p class="small muted">Ein Name gilt samt allen Unterdomains und geht vor den Listen.</p></details></div></details>
+<details class="card" id="s-split" open><summary><h2>Split-Tunneling</h2><span class="hint" id="h-split"></span></summary>
+<p class="small muted">Was nicht durch das VPN soll oder durch einen bestimmten Tunnel, zum Beispiel eine Mediathek, ein Streamingdienst oder ein Programm. Enigma2 und alle Plugins zählen als ein Programm. Alles andere läuft wie gewohnt durch die Tunnel. Die oberste passende Regel gilt.</p>
+<div id="slist"></div>
+<details id="sedit"><summary id="stitle">Regel hinzufügen</summary>
+<label for="sname">Name</label><input id="sname" maxlength="40" autocomplete="off" placeholder="zum Beispiel Bank">
+<label for="starget">Weg</label><select id="starget"></select>
+<label for="sservice">Dienste aus Vorlagen</label><select id="sservice"></select><div id="schips" class="row chips"></div>
+<label for="sprogram">Programme, eines je Zeile (wget, ganzer Pfad oder Ordner mit / am Ende)</label><select id="sprogram"></select><textarea id="sprograms" class="low" spellcheck="false" autocomplete="off"></textarea>
+<label for="sdomains">Domains, eine je Zeile (mit allen Unterdomains)</label><textarea id="sdomains" class="low" spellcheck="false" autocomplete="off"></textarea>
+<label for="sips">IP-Adressen oder Netze, je Zeile eins</label><textarea id="sips" class="low" spellcheck="false" autocomplete="off"></textarea>
+<p class="row"><button id="ssave" type="button">Regel speichern</button><button id="scancel" type="button" hidden>Abbrechen</button></p></details>
+<p class="small muted">„Direkt“ heißt: ohne VPN, die Gegenseite sieht deine echte Adresse und dein Anbieter den Namen der Seite. Das gilt auch bei eingeschaltetem Kill-Switch. Regeln gelten für neue Verbindungen und nur, solange du verbunden bist.</p></details>
 <details class="card" id="s-set" open><summary><h2>Einstellungen</h2></summary>
 <label for="strategy">Verteilung der Verbindungen</label>
 <select id="strategy"><option value="sites">Je Webseite ein fester Tunnel (empfohlen)</option><option value="leastconn">Tunnel mit den wenigsten Verbindungen</option><option value="lowest-rtt">Immer der schnellste Tunnel</option><option value="failover">Nur der oberste Tunnel, die anderen als Ersatz</option></select>
@@ -86,8 +98,8 @@ const size=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1000&&i<4){n/=
 const STATE={up:['verbunden','ok'],starting:['wartet auf Antwort','warn'],down:['ausgefallen','bad'],error:['Fehler','bad'],off:['aus','unknown']};
 // which sections are open is remembered in this browser
 let folds={};try{folds=JSON.parse(localStorage.getItem('folds'))||{}}catch(e){}
-for(const d of document.querySelectorAll('details[id^="s-"]')){if(d.id in folds)d.open=folds[d.id];d.addEventListener('toggle',()=>{folds[d.id]=d.open;try{localStorage.setItem('folds',JSON.stringify(folds))}catch(e){}if(d.open&&d.id==='s-block')blocker()})}
-let drawn='';
+for(const d of document.querySelectorAll('details[id^="s-"]')){if(d.id in folds)d.open=folds[d.id];d.addEventListener('toggle',()=>{folds[d.id]=d.open;try{localStorage.setItem('folds',JSON.stringify(folds))}catch(e){}if(d.open&&d.id==='s-block')blocker();if(d.open&&d.id==='s-split')loadSplit()})}
+let drawn='',splitTunnels='';
 function show(s){
   st=s;if(s.version)$('version').textContent=s.version;
   const up=s.tunnels.filter(t=>t.state==='up').length;
@@ -101,6 +113,8 @@ function show(s){
   $('free').hidden=!s.locked;$('lock').hidden=s.locked;$('lock').disabled=busy;$('autostart').checked=s.autostart;$('kill').checked=s.kill_switch;
   $('h-tunnels').textContent=s.tunnels.length?(s.connected?up+' von '+s.tunnels.filter(t=>t.enabled).length+' verbunden':s.tunnels.length+' gespeichert'):'';
   $('h-block').textContent=s.blocker?'an':'aus';
+  $('h-split').textContent=!s.split?'aus':s.connected&&(s.direct.in||s.direct.out)?'direkt: '+size(s.direct.in)+' empfangen, '+size(s.direct.out)+' gesendet':s.split+(s.split===1?' Regel':' Regeln');
+  const names=JSON.stringify(s.tunnels.map(t=>t.name));if(names!==splitTunnels){splitTunnels=names;loadSplit()}
   const key=JSON.stringify([s.tunnels,s.connected,s.strategy]);if(key===drawn)return;drawn=key;
   const focus=document.activeElement&&document.activeElement.dataset.k;
   const box=$('tunnels');box.replaceChildren();
@@ -120,6 +134,37 @@ function show(s){
     box.append(d)});
   if(focus){const f=[...box.querySelectorAll('button')].find(x=>x.dataset.k===focus);if(f)f.focus()}}
 async function poll(){if(busy||ended)return;try{const s=await call('status');if(!busy)show(s);if($('s-block').open)blocker();if($('msg').dataset.lost){delete $('msg').dataset.lost;say()}}catch(e){$('msg').dataset.lost=1;say(e.message)}}
+let sp=null,editing=-1,chosen=[];
+const lines=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+const label=k=>{for(const t of sp.templates){if(t.id===k)return t.name;for(const v of t.services)if(v.key===k)return v.name}return k};
+async function loadSplit(){try{showSplit(await call('split'))}catch(e){}}
+function showSplit(d){
+  sp=d;const box=$('slist');box.replaceChildren();
+  d.rules.forEach((r,i)=>{
+    const x=el('div',null,'item'),w=el('div',null,'row'),n=el('div',null,'grow'),gone=r.tunnel&&!d.tunnels.includes(r.tunnel);
+    n.append(el('strong',r.name),el('div',[...r.services.map(label),...r.programs,...r.domains,...r.ips].slice(0,8).join(', ')+(r.services.length+r.programs.length+r.domains.length+r.ips.length>8?' …':''),'small muted'));
+    w.append(n,el('span',r.off?'aus':r.tunnel?'über '+r.tunnel:'Direkt','state '+(r.off?'unknown':gone||!r.tunnel?'warn':'ok')));
+    const b=(text,f)=>{const y=el('button',text);y.type='button';y.setAttribute('aria-label',r.name+': '+text);y.addEventListener('click',f);w.append(y)};
+    const put=f=>{const l=d.rules.map(z=>({...z}));f(l);endEdit();saveSplit(l)};
+    if(i)b('Nach oben',()=>put(l=>l.splice(i-1,0,...l.splice(i,1))));
+    b(r.off?'Einschalten':'Ausschalten',()=>put(l=>{l[i].off=!r.off}));
+    b('Bearbeiten',()=>edit(i));
+    b('Löschen',e=>{const y=e.currentTarget;if(y.dataset.sure){put(l=>l.splice(i,1));return}y.dataset.sure=1;y.textContent='Wirklich löschen?';y.classList.add('bad')});
+    x.append(w);if(gone&&!r.off)x.append(el('p','Den Tunnel „'+r.tunnel+'“ gibt es nicht mehr. Bis du einen anderen wählst, gilt die normale Verteilung.','small warn'));box.append(x)});
+  const t=$('starget'),old=t.value;t.replaceChildren(new Option('Direkt, ohne VPN','-'),...d.tunnels.map(n=>new Option('Über den Tunnel '+n,'+'+n)));if([...t.options].some(o=>o.value===old))t.value=old;
+  if(!$('sservice').options.length){$('sservice').append(new Option('Dienst hinzufügen …',''));
+    for(const g of d.templates){const o=el('optgroup');o.label=g.name;o.append(new Option('Alles aus '+g.name,g.id),...g.services.map(v=>new Option(v.name,v.key)));$('sservice').append(o)}}}
+function chips(){$('schips').replaceChildren(...chosen.map(k=>{const b=el('button',label(k)+' ✕');b.type='button';b.setAttribute('aria-label',label(k)+' entfernen');b.addEventListener('click',()=>{chosen=chosen.filter(x=>x!==k);chips()});return b}))}
+function endEdit(){editing=-1;chosen=[];chips();for(const k of ['sname','sprograms','sdomains','sips'])$(k).value='';$('starget').value='-';$('stitle').textContent='Regel hinzufügen';$('scancel').hidden=true;$('sedit').open=false}
+function edit(i){const r=sp.rules[i];$('sedit').open=true;editing=i;chosen=[...r.services];chips();$('sname').value=r.name;$('starget').value=r.tunnel?'+'+r.tunnel:'-';$('sprograms').value=r.programs.join('\n');$('sdomains').value=r.domains.join('\n');$('sips').value=r.ips.join('\n');$('stitle').textContent='„'+r.name+'“ bearbeiten';$('scancel').hidden=false;$('sname').focus()}
+async function saveSplit(l){say();try{showSplit(await call('split/set',l));return true}catch(e){say(e.message);return false}finally{poll()}}
+$('sservice').addEventListener('change',e=>{const k=e.target.value;if(k&&!chosen.includes(k)){chosen.push(k);chips()}e.target.value=''});
+$('sprogram').addEventListener('change',e=>{const k=e.target.value;if(k&&!lines('sprograms').includes(k))$('sprograms').value=[...lines('sprograms'),k].join('\n');e.target.value=''});
+$('sedit').addEventListener('toggle',async()=>{if(!$('sedit').open)return;const s=$('sprogram');s.replaceChildren(new Option('Laufendes Programm hinzufügen …',''));try{s.append(...(await call('programs')).map(p=>new Option(p,p)))}catch(e){}});
+$('scancel').addEventListener('click',endEdit);
+$('ssave').addEventListener('click',async()=>{const t=$('starget').value,l=sp.rules.map(z=>({...z})),r={name:$('sname').value,off:editing>=0&&!!sp.rules[editing].off,tunnel:t.startsWith('+')?t.slice(1):'',services:chosen,programs:lines('sprograms'),domains:lines('sdomains'),ips:lines('sips')};
+  if(!t){say('Bitte einen Weg wählen: Den bisherigen Tunnel gibt es nicht mehr.');return}
+  if(editing>=0)l[editing]=r;else l.push(r);if(await saveSplit(l))endEdit()});
 const num=n=>n.toLocaleString('de-DE'),LEVEL={'hagezi-light':'Light: nur das Nötigste','hagezi-normal':'Normal (empfohlen)','hagezi-pro':'Pro: strenger, ab und zu eine Ausnahme nötig','hagezi-proplus':'Pro++: sehr streng'},
   EXTRA={'hagezi-threats':'Zusätzlich Schadsoftware, Phishing und Betrug sperren','hagezi-doh':'Zusätzlich verschlüsselte DNS-Dienste sperren, mit denen Programme den Blocker umgehen'};
 for(const k in LEVEL)$('blevel').append(new Option(LEVEL[k],k));$('blevel').append(new Option('Keine, nur die Auswahl darunter',''));

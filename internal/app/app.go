@@ -21,6 +21,8 @@ import (
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/wgquick"
 	"github.com/KevinGandalf/mpvpn-e2/internal/engine"
 	"github.com/KevinGandalf/mpvpn-e2/internal/netcfg"
+	"github.com/KevinGandalf/mpvpn-e2/internal/split"
+	"github.com/KevinGandalf/mpvpn-e2/internal/winsys"
 
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
@@ -270,6 +272,9 @@ func (a *App) connect() error {
 	s := suffix.s
 	eng.DNS.LocalSuffix.Store(&s)
 	eng.DNS.Blocker.Store(a.blocker)
+	eng.Split.Store(split.Compile(c.Split))
+	owner := winsys.Owner
+	eng.Owner.Store(&owner)
 	suffix.Unlock()
 
 	a.startMissing(r)
@@ -294,6 +299,7 @@ func (a *App) connect() error {
 			return fail(err)
 		}
 	}
+	winsys.FlushDNS()
 	go a.retry(r)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.endLists, r.lists = cancel, make(chan struct{})
@@ -644,6 +650,13 @@ type TunnelStatus struct {
 	Out      uint64 `json:"out"`
 }
 
+// Traffic counts one way out.
+type Traffic struct {
+	Active int64  `json:"active"`
+	In     uint64 `json:"in"`
+	Out    uint64 `json:"out"`
+}
+
 // Status is what the page shows.
 type Status struct {
 	Connected  bool           `json:"connected"`
@@ -660,6 +673,8 @@ type Status struct {
 	Queries    uint64         `json:"dns_queries"`
 	Failed     uint64         `json:"dns_failed"`
 	Blocker    bool           `json:"blocker"`
+	Split      int            `json:"split"`  // rules in force
+	Direct     Traffic        `json:"direct"` // past the tunnels by a rule
 	Error      string         `json:"error,omitempty"`
 	Tunnels    []TunnelStatus `json:"tunnels"`
 }
@@ -675,7 +690,13 @@ func (a *App) Status() Status {
 		problems[k] = v
 	}
 	a.mu.Unlock()
+	for _, x := range c.Split {
+		if !x.Off {
+			s.Split++
+		}
+	}
 	if r != nil {
+		_, s.Direct.In, s.Direct.Out, s.Direct.Active = r.eng.Direct().Snapshot()
 		s.Connected, s.Since = true, r.since
 		s.Card, _, s.Online = r.net.Info()
 		on, err := r.net.Protection()

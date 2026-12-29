@@ -172,6 +172,20 @@ def main():
     sh("ip link set eth0 down; ip link set eth0 up; ip route add default via 192.168.1.1", "box")
     ok("cable out and in", until(who, lambda v: v[0] == "s", 60)[0] == "s", who())
 
+    # split tunneling
+    rules = [{"name": "Direkt", "tunnel": "", "domains": ["direct.example.com"]}, {"name": "T2", "tunnel": "T2", "domains": ["zwei.example.com"]},
+             {"name": "Programm", "tunnel": "", "programs": ["python-direct"]}]
+    api("split/set", rules); time.sleep(1.2)
+    ok("split: domain past the tunnels", who("www.direct.example.com") == "router" and "dns www" in direct_dns(), who("www.direct.example.com"))
+    time.sleep(1.2)
+    ok("split: domain through tunnel 2", who("zwei.example.com") == "s2" and "zwei" not in direct_dns())
+    # all names here share one address, and the last name asked for counts
+    who("andere.example.com"); time.sleep(1.2)
+    shutil.copy(os.path.realpath("/usr/bin/curl"), T + "/python-direct")
+    p = sh([T + "/python-direct", "-s", "-m", "3", "http://9.9.9.9/"], "box", check=False)
+    ok("split: program past the tunnels", p == "router" and who("andere.example.com") == "s1", p)
+    api("split/set", [])
+
     # crash
     d.kill(); d.wait(); time.sleep(.5)
     ok("killed: blocked", who() == "blocked" and who("1.1.1.1") == "blocked")
@@ -239,7 +253,7 @@ def openvpn():
     sh(f"""cd {o} && openssl req -x509 {ec} -subj /CN=Test-CA -keyout ca.key -out ca.crt &&
       printf 'extendedKeyUsage=serverAuth\nkeyUsage=digitalSignature\n' > srv.ext && printf 'extendedKeyUsage=clientAuth\n' > cli.ext &&
       for x in srv cli; do openssl req {ec} -subj /CN=$x -keyout $x.key -out $x.csr && openssl x509 -req -in $x.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile $x.ext -out $x.crt; done &&
-      openvpn --genkey secret ta.key && printf '#!/bin/sh\n[ "$(head -1 $1)" = sven ] && [ "$(tail -1 $1)" = "geheim 1" ]\n' > auth && chmod +x auth""")
+      openvpn --genkey secret ta.key && printf '#!/bin/sh\n[ "$(head -1 $1)" = nutzer ] && [ "$(tail -1 $1)" = "geheim 1" ]\n' > auth && chmod +x auth""")
     def server(proto):
         return bg(["openvpn", "--dev", "tun", "--proto", proto, "--port", "1194", "--server", "10.8.0.0", "255.255.255.0", "--ca", o + "/ca.crt", "--cert", o + "/srv.crt", "--key", o + "/srv.key", "--dh", "none",
                    "--tls-crypt", o + "/ta.key", "--data-ciphers", "CHACHA20-POLY1305:AES-256-GCM", "--auth-user-pass-verify", o + "/auth", "via-file", "--script-security", "2", "--keepalive", "2", "10", "--push", "dhcp-option DNS 1.1.1.1", "--tmp-dir", o], "s1", "openvpn.log")
@@ -250,10 +264,10 @@ def openvpn():
     state = lambda: next(t["state"] for t in api("status")["tunnels"] if t["name"] == "O")
     for proto in ("udp", "tcp"):
         srv = server({"udp": "udp", "tcp": "tcp-server"}[proto]); time.sleep(.7)
-        try: api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files[1:], "user": "sven", "pass": "geheim 1"}); e = "accepted"
+        try: api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files[1:], "user": "nutzer", "pass": "geheim 1"}); e = "accepted"
         except RuntimeError as x: e = str(x)
         ok(f"OpenVPN {proto}: missing file is named", "ca.crt" in e, e)
-        api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "sven", "pass": "geheim 1"})
+        api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "nutzer", "pass": "geheim 1"})
         api("connect", {})
         ok(f"OpenVPN {proto}: up", until(state, "up", 30) == "up", state())
         ok(f"OpenVPN {proto}: through the tunnel", until(who, "s1") == "s1" and who("ovpn.example.com") == "s1" and "ovpn.example" not in direct_dns(), who())
@@ -262,7 +276,7 @@ def openvpn():
         t0 = time.time(); ok(f"OpenVPN {proto}: server back", until(who, "s1", 60) == "s1", f"{time.time()-t0:.0f} s")
         api("tunnel/remove", {"name": "O"})
         if proto == "tcp":
-            api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "sven", "pass": "falsch"})
+            api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "nutzer", "pass": "falsch"})
             until(state, "error", 20); e = str([t.get("problem") for t in api("status")["tunnels"]])
             ok("OpenVPN: wrong password is explained", "Anmeldung abgelehnt" in e, e)
             ok("OpenVPN: password never shown", "falsch" not in json.dumps(api("status")) + json.dumps(api("log")))

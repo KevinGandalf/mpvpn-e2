@@ -8,6 +8,7 @@
 | [netlink](https://github.com/vishvananda/netlink), [netns](https://github.com/vishvananda/netns) | Apache-2.0 | Adressen und Routen |
 | [go-qrcode](https://github.com/skip2/go-qrcode) | MIT, © Tom Harwood | QR-Code am Fernseher |
 | golang.org/x/crypto, net, sys, text, time, exp | BSD-3-Clause, © The Go Authors | Kryptografie, DNS, Systemaufrufe |
+| [yaml.v3](https://github.com/go-yaml/yaml) | MIT und Apache-2.0 | liest die Dienst-Vorlagen |
 | [google/btree](https://github.com/google/btree) | Apache-2.0 | von gVisor benutzt |
 
 Nicht enthalten, sondern erst auf Wunsch vom Programm geladen: die Blocklisten
