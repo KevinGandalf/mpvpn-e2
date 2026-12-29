@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds e2.mpvpn.dev, page and package feed: scripts/site.py <version> <folder> [address]"""
-import gzip, hashlib, os, sys
+import gzip, hashlib, os, subprocess, sys
 import build
 
 version, out = sys.argv[1], os.path.abspath(sys.argv[2])
@@ -21,3 +21,5 @@ with open(os.path.join(build.ROOT, "site/index.html"), encoding="utf-8") as f:
     page = f.read()
 with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
     f.write(page.replace("@VERSION@", version).replace("@FILE@", name).replace("BASEURL", base))
+# GPL-3.0: whoever gets the packages can get the source
+subprocess.run(["git", "archive", "--format=tar.gz", "--prefix=mpvpn-e2/", "-o", os.path.join(out, "source.tar.gz"), "HEAD"], cwd=build.ROOT, check=True)
