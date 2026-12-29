@@ -24,6 +24,8 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-e2/internal/app"
 	"github.com/KevinGandalf/mpvpn-e2/internal/netcfg"
+	"github.com/KevinGandalf/mpvpn-e2/internal/split"
+	"github.com/KevinGandalf/mpvpn-e2/internal/winsys"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -301,6 +303,18 @@ func (s *Server) routes(m *http.ServeMux, guard func(http.HandlerFunc) http.Hand
 	get("check", func(r *http.Request) (any, error) { return s.check(r.Context()), nil })
 	get("leak", s.leak)
 	get("blocker", func(*http.Request) (any, error) { return s.App.Blocker(), nil })
+	get("split", func(*http.Request) (any, error) { return s.App.Split(), nil })
+	get("programs", func(*http.Request) (any, error) { return winsys.Programs(), nil })
+	m.HandleFunc("POST /api/split/set", guard(s.api(func(r *http.Request) (any, error) {
+		var rs []split.Rule
+		if err := json.NewDecoder(r.Body).Decode(&rs); err != nil {
+			return nil, errors.New("Ungültige Anfrage")
+		}
+		if err := s.App.SetSplit(rs); err != nil {
+			return nil, err
+		}
+		return s.App.Split(), nil
+	})))
 	do("connect", func(request) error { return s.App.Connect() })
 	do("disconnect", func(request) error { return s.App.Disconnect() })
 	do("lock", func(request) error { return s.App.Lock() })

@@ -14,6 +14,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/uplink"
+	"github.com/KevinGandalf/mpvpn-e2/internal/split"
 
 	"golang.org/x/net/dns/dnsmessage"
 	"golang.org/x/net/publicsuffix"
@@ -37,7 +38,7 @@ type DNS struct {
 	e *Engine
 
 	mu     sync.Mutex
-	sites  map[netip.Addr]netip.Addr // server address → key of its website
+	sites  map[netip.Addr]site // server address → website
 	probes map[string]*probe
 
 	// LocalSuffix is the domain of the home network (from the router).
@@ -49,13 +50,18 @@ type DNS struct {
 	queries, failed atomic.Uint64
 }
 
+type site struct {
+	key  netip.Addr
+	name string // as it was looked up last
+}
+
 type probe struct {
 	at    time.Time
 	names map[string]bool
 }
 
 func newDNS(e *Engine) *DNS {
-	return &DNS{e: e, sites: map[netip.Addr]netip.Addr{}, probes: map[string]*probe{}}
+	return &DNS{e: e, sites: map[netip.Addr]site{}, probes: map[string]*probe{}}
 }
 
 // Stats returns the number of queries and how many got no answer.
@@ -67,10 +73,17 @@ func (d *DNS) Stats() (queries, failed uint64) { return d.queries.Load(), d.fail
 func (d *DNS) siteKey(dst netip.Addr) netip.Addr {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if k, ok := d.sites[dst]; ok {
-		return k
+	if s, ok := d.sites[dst]; ok {
+		return s.key
 	}
 	return dst
+}
+
+// hostOf is the name dst was looked up with ("" = nobody did).
+func (d *DNS) hostOf(dst netip.Addr) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sites[dst].name
 }
 
 func siteOf(name string) netip.Addr {
@@ -108,7 +121,7 @@ func (d *DNS) learn(name string, resp []byte) {
 		if len(d.sites) >= siteMax {
 			clear(d.sites)
 		}
-		d.sites[netip.AddrFrom4(a.A)] = key
+		d.sites[netip.AddrFrom4(a.A)] = site{key, name}
 		d.mu.Unlock()
 	}
 }
@@ -164,8 +177,11 @@ func (d *DNS) answer(q []byte) []byte {
 	var r []byte
 	if d.isLocal(name) {
 		r = d.local(q)
+	} else if s := d.split(name); s.Direct {
+		// The own line's resolver knows the servers near this line.
+		r = f.answer(h, qs, name, d.local(q))
 	} else {
-		r = f.answer(h, qs, name, d.tunnel(q))
+		r = f.answer(h, qs, name, d.tunnel(q, s.Tunnel))
 	}
 	if r == nil {
 		d.failed.Add(1)
@@ -239,11 +255,22 @@ func serverOf(u uplink.Uplink) string {
 	return fallbackDNS
 }
 
-// tunnel asks the resolver of the fastest tunnel, then of the others.
-func (d *DNS) tunnel(q []byte) []byte {
+func (d *DNS) split(name string) split.Decision {
+	if d.e == nil {
+		return split.Decision{}
+	}
+	return d.e.Split.Load().Name(name)
+}
+
+// tunnel asks the resolver of the fastest tunnel, then of the others; first is
+// the tunnel a rule asks for.
+func (d *DNS) tunnel(q []byte, first string) []byte {
 	tried := map[string]bool{}
 	for range 3 {
-		u := d.next(tried)
+		u := d.e.ups.Get(first)
+		if u == nil || !u.Healthy() || tried[first] {
+			u = d.next(tried)
+		}
 		if u == nil {
 			return nil
 		}

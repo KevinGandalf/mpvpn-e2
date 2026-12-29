@@ -172,6 +172,20 @@ def main():
     sh("ip link set eth0 down; ip link set eth0 up; ip route add default via 192.168.1.1", "box")
     ok("cable out and in", until(who, lambda v: v[0] == "s", 60)[0] == "s", who())
 
+    # split tunneling
+    rules = [{"name": "Direkt", "tunnel": "", "domains": ["direct.example.com"]}, {"name": "T2", "tunnel": "T2", "domains": ["zwei.example.com"]},
+             {"name": "Programm", "tunnel": "", "programs": ["python-direct"]}]
+    api("split/set", rules); time.sleep(1.2)
+    ok("split: domain past the tunnels", who("www.direct.example.com") == "router" and "dns www" in direct_dns(), who("www.direct.example.com"))
+    time.sleep(1.2)
+    ok("split: domain through tunnel 2", who("zwei.example.com") == "s2" and "zwei" not in direct_dns())
+    # all names here share one address, and the last name asked for counts
+    who("andere.example.com"); time.sleep(1.2)
+    shutil.copy(os.path.realpath("/usr/bin/curl"), T + "/python-direct")
+    p = sh([T + "/python-direct", "-s", "-m", "3", "http://9.9.9.9/"], "box", check=False)
+    ok("split: program past the tunnels", p == "router" and who("andere.example.com") == "s1", p)
+    api("split/set", [])
+
     # crash
     d.kill(); d.wait(); time.sleep(.5)
     ok("killed: blocked", who() == "blocked" and who("1.1.1.1") == "blocked")
