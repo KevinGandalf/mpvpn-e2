@@ -1,0 +1,49 @@
+#!/bin/sh
+# Copies the building blocks shared with MPVPN from a mpvpn-full checkout into
+# internal/core. Do not edit internal/core by hand (except the lite_*.go files,
+# which belong to this repo): change mpvpn-full and run this script again.
+#
+#   scripts/sync-core.sh ../mpvpn-full
+set -eu
+src=${1:?usage: scripts/sync-core.sh <mpvpn-full checkout>}
+cd "$(dirname "$0")/.."
+src=$(cd "$OLDPWD" && cd "$src" && pwd)
+dst=internal/core
+
+copy() { # package file...
+	p=$1; shift
+	mkdir -p "$dst/$p"
+	find "$dst/$p" -maxdepth 1 -type f ! -name 'lite_*' -delete
+	for f in "$@"; do
+		sed 's#github.com/KevinGandalf/mpvpn-Full/internal/#github.com/KevinGandalf/mpvpn-e2/internal/core/#' \
+			"$src/internal/$p/$f" >"$dst/$p/$f"
+	done
+}
+
+copy metrics metrics.go
+copy wgquick wgquick.go check.go
+copy transport config.go packet.go shadowsocks.go
+copy geo geo.go
+copy proxy splice.go
+copy sinkhole config.go engine.go mac.go names.go stats.go
+copy balancer balancer.go failover.go leastconn.go lowestrtt.go sticky.go
+# Not copied: uplink types and binds that need Linux or are out of scope
+# (OpenVPN, IPsec, Tailscale, provider clients, obfuscation).
+copy uplink uplink.go tunnel.go set.go health.go heal.go uapi.go \
+	wireguard.go amneziawg.go bind_chain.go ephemeral.go
+
+# uplink.New knows every uplink type of MPVPN; Lite calls NewWGUplink itself.
+awk '/^\/\/ New starts an uplink of the type/ {exit} {print}' "$dst/uplink/tunnel.go" >"$dst/uplink/tunnel.tmp"
+mv "$dst/uplink/tunnel.tmp" "$dst/uplink/tunnel.go"
+sed -i '/^\t"fmt"$/d' "$dst/uplink/tunnel.go"
+
+# AmneziaWG must use our bind too: its own one is not tied to the network card,
+# so its packets would run into the tunnels themselves.
+sed -i 's/} else if !amnezia || usesObfuscation(uapiConf) {/} else {/; /} \/\/ else AmneziaWG on its own UDP bind/s/ \/\/.*//' "$dst/uplink/wireguard.go"
+
+rm -rf third_party/amneziawg-go
+mkdir -p third_party
+cp -R "$src/third_party/amneziawg-go" third_party/amneziawg-go
+git -C "$src" rev-parse HEAD >"$dst/SOURCE"
+gofmt -w "$dst"
+echo "core synced from mpvpn-full $(cat "$dst/SOURCE")"
