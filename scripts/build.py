@@ -44,7 +44,15 @@ def ar(files):
     return out
 
 
+def control(cpu, version):
+    return "\n".join((
+        "Package: enigma2-plugin-extensions-mpvpn", "Version: " + version, "Section: extra", "Priority: optional",
+        "Architecture: all", "Maintainer: MPVPN <https://mpvpn.dev>", "License: GPL-3.0-only", "Recommends: kernel-module-tun",
+        "Description: MPVPN - mehrere WireGuard-Tunnel gleichzeitig, mit Kill-Switch (" + cpu + ")", ""))
+
+
 def build(cpu, version, out):
+    os.makedirs(out, exist_ok=True)
     binary = os.path.join(out, "mpvpn-e2-" + cpu)
     subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w -X main.version=" + version, "-o", binary, "./cmd/mpvpn-e2"],
                    cwd=ROOT, check=True, env={**os.environ, "CGO_ENABLED": "0", "GOOS": "linux", **CPU[cpu]})
@@ -54,12 +62,8 @@ def build(cpu, version, out):
     data += [("etc/init.d/" + n, read("package/init.d", n), 0o755) for n in ("mpvpn-e2", "mpvpn-e2-lock")]
     data += [(PLUGIN + "/" + n, read("plugin/MPVPN", n), 0o644) for n in sorted(os.listdir(os.path.join(ROOT, "plugin/MPVPN"))) if n.endswith((".py", ".png"))]
     data += [("usr/share/licenses/mpvpn-e2/" + n, read(n), 0o644) for n in ("LICENSE", "THIRD-PARTY.md")]
-    control = "\n".join((
-        "Package: enigma2-plugin-extensions-mpvpn", "Version: " + version, "Section: extra", "Priority: optional",
-        "Architecture: all", "Maintainer: MPVPN <https://mpvpn.dev>", "License: GPL-3.0-only", "Recommends: kernel-module-tun",
-        "Description: MPVPN - mehrere WireGuard-Tunnel gleichzeitig, mit Kill-Switch (" + cpu + ")", "")).encode()
     need = str(len(prog) // 1024 + 3072).encode()
-    ctl = [("control", control, 0o644)]
+    ctl = [("control", control(cpu, version).encode(), 0o644)]
     ctl += [(n, read("package", n).replace(b"@ARCH@", cpu.encode()).replace(b"@NEED@", need), 0o755) for n in ("preinst", "postinst", "prerm", "postrm")]
     name = os.path.join(out, "enigma2-plugin-extensions-mpvpn_%s_%s.ipk" % (version, cpu))
     with open(name, "wb") as f:

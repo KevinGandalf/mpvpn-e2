@@ -110,7 +110,9 @@ def tunnel(i):
         bg([WGGO, "-f", f"e2wg{i}"], s, "wggo.log"); time.sleep(.7)
     else: sh(f"ip link add e2wg{i} type wireguard", s)
     sh(f"wg set e2wg{i} listen-port 51820 private-key {T}/k{i} peer {pub[1]} allowed-ips 10.9.{i}.2/32; ip addr add 10.9.{i}.1/24 dev e2wg{i}; ip link set e2wg{i} up", s)
-    return f"[Interface]\nPrivateKey = {k[1]}\nAddress = 10.9.{i}.2/32\nDNS = 1.1.1.1\n\n[Peer]\nPublicKey = {pub[0]}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 10.1.{i}.2:51820\nPersistentKeepalive = 15\n"
+    # tunnel 2 is AmneziaWG: junk packets, which a plain WireGuard server ignores
+    junk = "Jc = 4\nJmin = 40\nJmax = 70\nS1 = 0\nS2 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n" if i == 2 else ""
+    return f"[Interface]\nPrivateKey = {k[1]}\n{junk}Address = 10.9.{i}.2/32\nDNS = 1.1.1.1\n\n[Peer]\nPublicKey = {pub[0]}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 10.1.{i}.2:51820\nPersistentKeepalive = 15\n"
 
 def main():
     for n in NS.values():
