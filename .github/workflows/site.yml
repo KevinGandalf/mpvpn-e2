@@ -1,5 +1,6 @@
 name: site
-# Publishes e2.mpvpn.dev with the packages. Only by hand.
+# Publishes e2.mpvpn.dev with the packages, and the same files as a release.
+# Only by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -7,7 +8,7 @@ on:
         description: Version, zum Beispiel 2026.12.29.1
         required: true
 permissions:
-  contents: read
+  contents: write # the release
   pages: write
   id-token: write
 concurrency: pages
@@ -32,3 +33,14 @@ jobs:
           path: public
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          printf '%s\n' "Prototyp. Installieren: siehe https://e2.mpvpn.dev" "" "- arm: die meisten 4K-Receiver" "- mips: die meisten HD-Receiver" "- aarch64: nur Images mit 64 Bit" >notes.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" public/*/*.ipk --clobber
+          else
+            gh release create "v$VERSION" public/*/*.ipk --target "$GITHUB_SHA" --title "MPVPN für Enigma2 $VERSION" --notes-file notes.md
+          fi

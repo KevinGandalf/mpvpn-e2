@@ -1,8 +1,6 @@
 name: test
 on:
-  pull_request:
-  push:
-    branches: [main]
+  pull_request: # not again on main: private repositories pay per minute
 permissions:
   contents: read
 jobs:
