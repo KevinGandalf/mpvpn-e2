@@ -148,8 +148,12 @@ def main():
     six = sh("ip -6 route show 2000::/3; ip -6 route show table all | head -5", "box", check=False)
     if os.path.exists("/proc/net/if_inet6"): 
         ok("IPv6 refused", "unreachable" in six, six[:100])
-        v6 = sh("ip -6 addr add 2001:db8:1::5/64 dev eth0 nodad; ip -6 route add default via fe80::1 dev eth0; ip -6 route get 2606:4700::1111 oif eth0 2>&1; echo; ip -6 route get 2001:db8:1::9 oif eth0 2>&1", "box", check=False)
-        ok("IPv6 refused, tied to the card", "nreachable" in v6.split("\n\n")[0] and "dev eth0" in v6.split("\n\n")[-1], v6)
+        sh("ip -6 addr add 2001:db8:1::5/64 dev eth0 nodad; ip -6 route add default via fe80::1 dev eth0", "box")
+        get6 = lambda a: sh(f"ip -6 route get {a} oif eth0 2>&1", "box", check=False)
+        # a new prefix is let through with the next look at the network (3 s)
+        near6 = until(lambda: get6("2001:db8:1::9"), lambda v: "dev eth0" in v, 8)
+        ok("IPv6 in the own network free, tied to the card", "dev eth0" in near6, near6)
+        ok("IPv6 refused, tied to the card", "nreachable" in get6("2606:4700::1111"), get6("2606:4700::1111"))
     chk = {c["id"]: c["state"] for c in api("check")}
     ok("system check", all(v == "ok" for v in chk.values()), str(chk))
 
