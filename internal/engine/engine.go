@@ -88,6 +88,9 @@ type Engine struct {
 	// Owner names the program behind one of the receiver's connections (nil:
 	// unknown).
 	Owner atomic.Pointer[func(udp bool, local netip.AddrPort) string]
+	// Near are addresses of the own network whose packets arrive here all the
+	// same (the router, nil: none). They are passed on directly.
+	Near func(netip.Addr) bool
 }
 
 // Direct counts what went past the tunnels because a rule says so.
@@ -97,6 +100,10 @@ func (e *Engine) Direct() *metrics.Counter { return &e.direct }
 // counter it belongs to.
 func (e *Engine) connect(network string, dst netip.Addr, dstPort uint16, local netip.AddrPort) (net.Conn, *metrics.Counter, error) {
 	target := netip.AddrPortFrom(dst, dstPort).String()
+	if e.near(dst) {
+		c, err := dialDirect(network, target)
+		return c, &e.direct, err
+	}
 	d := e.Split.Load().Match(e.DNS.hostOf(dst), dst, func() string {
 		if f := e.Owner.Load(); f != nil {
 			return (*f)(network == "udp", local)
@@ -105,13 +112,19 @@ func (e *Engine) connect(network string, dst netip.Addr, dstPort uint16, local n
 	})
 	if d.Direct {
 		// Never through a tunnel instead: the user chose the own line.
-		ctx, cancel := context.WithTimeout(context.Background(), dialTotal)
-		defer cancel()
-		c, err := uplink.DialPhysical(ctx, network, target)
+		c, err := dialDirect(network, target)
 		return c, &e.direct, err
 	}
 	c, err := e.dial(network, dst, target, d.Tunnel)
 	return c, &e.total, err
+}
+
+func (e *Engine) near(a netip.Addr) bool { return e.Near != nil && e.Near(a) }
+
+func dialDirect(network, target string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), dialTotal)
+	defer cancel()
+	return uplink.DialPhysical(ctx, network, target)
 }
 
 // New starts an engine on ep. It serves DNS itself for every query that

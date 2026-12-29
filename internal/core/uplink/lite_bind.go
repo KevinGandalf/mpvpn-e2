@@ -20,7 +20,12 @@ import (
 // through our own virtual one (that would be a loop). MPVPN uses a fwmark and
 // policy routing for this, but some receiver kernels are built without it.
 // SO_BINDTODEVICE works on all of them: a socket tied to eth0 does not see the
-// routes into the virtual card and takes the router's default route.
+// routes into the virtual card and takes the router's default route. Where the
+// kernel has policy routing, that way is closed to all other programs and Mark
+// opens it (internal/netcfg/guard.go).
+
+// Mark is on every packet the program itself sends past the virtual card.
+const Mark = 0x4d5045
 
 var phys struct {
 	sync.Mutex
@@ -59,7 +64,12 @@ var errNoNetwork = errors.New("no network connection")
 func bindTo(c syscall.RawConn, name string) error {
 	var serr error
 	if err := c.Control(func(fd uintptr) {
-		serr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, name)
+		if name != "" {
+			serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, Mark)
+		}
+		if serr == nil {
+			serr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, name)
+		}
 	}); err != nil {
 		return err
 	}

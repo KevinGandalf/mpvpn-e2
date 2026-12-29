@@ -27,9 +27,13 @@ func (e *Engine) ping(id stack.TransportEndpointID, pkt *stack.PacketBuffer) boo
 		return true
 	}
 	ident := header.ICMPv4(echo).Ident()
-	p, ok := e.pick(dst, nil).(uplink.Pinger)
-	if !ok {
-		return true
+	send := pingDirect
+	if !e.near(dst) {
+		p, ok := e.pick(dst, nil).(uplink.Pinger)
+		if !ok {
+			return true
+		}
+		send = p.Ping
 	}
 	select {
 	case pingSlots <- struct{}{}:
@@ -40,7 +44,7 @@ func (e *Engine) ping(id stack.TransportEndpointID, pkt *stack.PacketBuffer) boo
 		defer func() { <-pingSlots }()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		reply, err := p.Ping(ctx, dst, echo)
+		reply, err := send(ctx, dst, echo)
 		if err != nil || len(reply) < header.ICMPv4MinimumSize || header.ICMPv4(reply).Type() != header.ICMPv4EchoReply {
 			return
 		}
@@ -65,4 +69,39 @@ func (e *Engine) injectICMP(from, to netip.Addr, msg []byte) {
 	h.SetChecksum(^h.CalculateChecksum())
 	copy(ip[header.IPv4MinimumSize:], msg)
 	e.stack.WriteRawPacket(nicID, header.IPv4ProtocolNumber, buffer.MakeWithData(ip))
+}
+
+// pingDirect sends the request through the physical card.
+func pingDirect(ctx context.Context, dst netip.Addr, echo []byte) ([]byte, error) {
+	c, err := uplink.DialPhysical(ctx, "ip4:icmp", dst.String())
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	if d, ok := ctx.Deadline(); ok {
+		c.SetDeadline(d)
+	}
+	if _, err := c.Write(echo); err != nil {
+		return nil, err
+	}
+	want := header.ICMPv4(echo)
+	buf := make([]byte, 65535)
+	for {
+		n, err := c.Read(buf)
+		if err != nil {
+			return nil, err
+		}
+		b := buf[:n]
+		if n >= header.IPv4MinimumSize && b[0]>>4 == 4 { // raw sockets show the IP header
+			if h := int(b[0]&15) * 4; h <= n {
+				b = b[h:]
+			}
+		}
+		if len(b) < header.ICMPv4MinimumSize {
+			continue
+		}
+		if r := header.ICMPv4(b); r.Type() == header.ICMPv4EchoReply && r.Ident() == want.Ident() && r.Sequence() == want.Sequence() {
+			return b, nil
+		}
+	}
 }

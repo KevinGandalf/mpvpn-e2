@@ -23,6 +23,7 @@ var testAddr = netip.MustParseAddr("1.1.1.1")
 var (
 	wayOut  = netcfg.WayOut
 	haveTUN = netcfg.HaveTUN
+	guarded = netcfg.Guarded
 )
 
 // check looks for things that stop the program or leave a gap.
@@ -53,8 +54,10 @@ func (s *Server) check(context.Context) []check.Result {
 		k.State, k.Text = check.Warn, "Ausgeschaltet. Stürzt MPVPN ab, geht der Receiver ohne Schutz ins Internet."
 	case !st.Connected:
 		k.State, k.Text = check.Unknown, "Gilt, sobald MPVPN verbunden ist."
+	case st.KillOn && !guarded():
+		k.State, k.Text = check.Warn, "Aktiv. Er sperrt auch, wenn MPVPN abstürzt. Programme, die sich selbst fest an die Netzwerkkarte binden, erfasst er auf diesem Receiver nicht: Dem Kernel fehlen die Regeln dafür."
 	case st.KillOn:
-		k.State, k.Text = check.OK, "Aktiv. Er sperrt auch, wenn MPVPN abstürzt. Programme, die sich selbst fest an die Netzwerkkarte binden, erfasst er nicht."
+		k.State, k.Text = check.OK, "Aktiv. Er sperrt auch, wenn MPVPN abstürzt, und hält Programme auf, die sich fest an die Netzwerkkarte binden."
 	default:
 		k.State, k.Text = check.Bad, "Eingeschaltet, aber nicht aktiv. "+st.GuardError
 	}
