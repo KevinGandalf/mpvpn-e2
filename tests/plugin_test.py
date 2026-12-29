@@ -120,7 +120,7 @@ try:
     ca = subprocess.run("openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=ca -keyout /dev/null -days 30".split(), capture_output=True).stdout
     open(T + "/usb/ca.crt", "wb").write(ca)
     open(T + "/usb/Firma.ovpn", "w").write("client\ndev tun\nremote vpn.example.com 1194\nca C:\\\\x\\\\ca.crt\nauth-user-pass\ncipher AES-256-GCM\n")
-    d.answers = ["Firma", "sven", ""]; m["actions"].actions["ok"](); assert not m.status["tunnels"]
+    d.answers = ["Firma", "nutzer", ""]; m["actions"].actions["ok"](); assert not m.status["tunnels"]
     d.answers = ["Firma", "user", "geheim"]; m["actions"].actions["ok"]()
     assert m["list"].list[0][0].startswith("Firma (OpenVPN)"), (m["list"].list, d.log[-1])
     saved = json.load(open(T + "/etc/config.json"))["tunnels"][0]["conf"]; assert "user\ngeheim" in saved and "BEGIN CERTIFICATE" in saved
