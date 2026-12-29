@@ -27,3 +27,6 @@ func PhysicalDNSServer() string {
 	}
 	return net.JoinHostPort((*p)[int(nextDNS.Add(1))%len(*p)].String(), "53")
 }
+
+// OpenVPN servers are reached the same way, over IPv4 only.
+func init() { OVPNDialer = DialPhysical }

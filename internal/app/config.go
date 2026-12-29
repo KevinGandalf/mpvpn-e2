@@ -11,7 +11,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-e2/internal/netcfg"
 )
 
-// Tunnel is a stored WireGuard file.
+// Tunnel is a stored WireGuard file or OpenVPN profile.
 type Tunnel struct {
 	Name    string `json:"name"`
 	Conf    string `json:"conf"` // with the private key: never leaves the program

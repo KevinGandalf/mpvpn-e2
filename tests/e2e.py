@@ -149,6 +149,8 @@ def main():
     chk = {c["id"]: c["state"] for c in api("check")}
     ok("system check", all(v == "ok" for v in chk.values()), str(chk))
 
+    states = lambda: [t["state"] for t in api("status")["tunnels"]]
+    ok("both tunnels up", until(states, ["up", "up"], 30) == ["up", "up"], str(states()))
     api("strategy", {"name": "leastconn"})
     hold = bg([sys.executable, "-c", "import socket,time; s=[socket.create_connection(('9.9.9.9',80)) for _ in range(6)]; time.sleep(1.5)\nfor c in s: c.sendall(b'x'); print(c.recv(99)[-2:].decode())"], "box", "hold.log")
     hold.wait(20); seen = open(f"{T}/hold.log").read().split()
@@ -221,11 +223,53 @@ def main():
     web(d)
     rss = int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{pid(d)}/status").read())[1]); print(f"      memory with 2 tunnels: {rss//1024} MB")
 
+    if shutil.which("openvpn"): openvpn()
+    else: print("      no openvpn here: not tested")
+
     # removal
     cli("-quit"); d.wait(5); cli("-unlock")
     ok("removed: normal connection", who() == "router" and "198.18" not in resolv(), who())
 
 def pid(p): return p.pid
+
+def openvpn():
+    """A real OpenVPN server on s1, with user name and separate certificate files."""
+    o = T + "/ovpn"; os.mkdir(o)
+    ec = "-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30"
+    sh(f"""cd {o} && openssl req -x509 {ec} -subj /CN=Test-CA -keyout ca.key -out ca.crt &&
+      printf 'extendedKeyUsage=serverAuth\nkeyUsage=digitalSignature\n' > srv.ext && printf 'extendedKeyUsage=clientAuth\n' > cli.ext &&
+      for x in srv cli; do openssl req {ec} -subj /CN=$x -keyout $x.key -out $x.csr && openssl x509 -req -in $x.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile $x.ext -out $x.crt; done &&
+      openvpn --genkey secret ta.key && printf '#!/bin/sh\n[ "$(head -1 $1)" = sven ] && [ "$(tail -1 $1)" = "geheim 1" ]\n' > auth && chmod +x auth""")
+    def server(proto):
+        return bg(["openvpn", "--dev", "tun", "--proto", proto, "--port", "1194", "--server", "10.8.0.0", "255.255.255.0", "--ca", o + "/ca.crt", "--cert", o + "/srv.crt", "--key", o + "/srv.key", "--dh", "none",
+                   "--tls-crypt", o + "/ta.key", "--data-ciphers", "CHACHA20-POLY1305:AES-256-GCM", "--auth-user-pass-verify", o + "/auth", "via-file", "--script-security", "2", "--keepalive", "2", "10", "--push", "dhcp-option DNS 1.1.1.1", "--tmp-dir", o], "s1", "openvpn.log")
+    import base64
+    files = [{"name": n, "data": base64.b64encode(open(f"{o}/{n}", "rb").read()).decode()} for n in ("ca.crt", "cli.crt", "cli.key", "ta.key")]
+    conf = lambda proto: f"client\ndev tun\nproto {proto}\nremote 10.1.1.2 1194\nca ca.crt\ncert cli.crt\nkey cli.key\ntls-crypt ta.key\nauth-user-pass\nremote-cert-tls server\ncipher AES-256-GCM\ndata-ciphers CHACHA20-POLY1305:AES-256-GCM\n"
+    for t in api("status")["tunnels"]: api("tunnel/enable", {"name": t["name"], "on": False})
+    state = lambda: next(t["state"] for t in api("status")["tunnels"] if t["name"] == "O")
+    for proto in ("udp", "tcp"):
+        srv = server({"udp": "udp", "tcp": "tcp-server"}[proto]); time.sleep(.7)
+        try: api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files[1:], "user": "sven", "pass": "geheim 1"}); e = "accepted"
+        except RuntimeError as x: e = str(x)
+        ok(f"OpenVPN {proto}: missing file is named", "ca.crt" in e, e)
+        api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "sven", "pass": "geheim 1"})
+        api("connect", {})
+        ok(f"OpenVPN {proto}: up", until(state, "up", 30) == "up", state())
+        ok(f"OpenVPN {proto}: through the tunnel", until(who, "s1") == "s1" and who("ovpn.example.com") == "s1" and "ovpn.example" not in direct_dns(), who())
+        srv.kill(); srv.wait(); ok(f"OpenVPN {proto}: server gone: blocked", who() == "blocked")
+        srv = server({"udp": "udp", "tcp": "tcp-server"}[proto])
+        t0 = time.time(); ok(f"OpenVPN {proto}: server back", until(who, "s1", 60) == "s1", f"{time.time()-t0:.0f} s")
+        api("tunnel/remove", {"name": "O"})
+        if proto == "tcp":
+            api("tunnel/add", {"name": "O", "conf": conf(proto), "files": files, "user": "sven", "pass": "falsch"})
+            until(state, "error", 20); e = str([t.get("problem") for t in api("status")["tunnels"]])
+            ok("OpenVPN: wrong password is explained", "Anmeldung abgelehnt" in e, e)
+            ok("OpenVPN: password never shown", "falsch" not in json.dumps(api("status")) + json.dumps(api("log")))
+            api("tunnel/remove", {"name": "O"})
+        srv.kill(); srv.wait()
+    for t in api("status")["tunnels"]: api("tunnel/enable", {"name": t["name"], "on": True})
+    ok("back on WireGuard", until(who, lambda v: v[0] == "s", 40)[0] == "s")
 
 def web(d):
     base = "http://192.168.1.50:7878"

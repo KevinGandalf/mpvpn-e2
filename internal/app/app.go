@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/geo"
+	"github.com/KevinGandalf/mpvpn-e2/internal/core/openvpn"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/uplink"
 	"github.com/KevinGandalf/mpvpn-e2/internal/core/wgquick"
@@ -353,6 +354,14 @@ func ordered(ups []uplink.Uplink, ts []Tunnel) []uplink.Uplink {
 }
 
 func startTunnel(t Tunnel) (uplink.Uplink, error) {
+	if openvpn.IsProfile(t.Conf) {
+		u, err := uplink.NewOVPNUplink(t.Name, t.Conf, defaultMTU, 1, false)
+		if err != nil {
+			return nil, errors.New(ovpnError(err.Error()))
+		}
+		uplink.StartHealth(u, probeTarget, probeInterval, probeTimeout, probeFails)
+		return u, nil
+	}
 	ip, ok := wgquick.LocalIP(t.Conf)
 	if !ok {
 		return nil, errors.New("Address fehlt in der Datei")
@@ -454,27 +463,28 @@ func (a *App) disconnect(keepLock bool) {
 	slog.Info("disconnected")
 }
 
-// Add stores a WireGuard file and starts it when connected.
-func (a *App) Add(name, conf string) error {
+// Add stores a WireGuard file or a complete OpenVPN profile and starts it when
+// connected.
+func (a *App) Add(name, conf string) error { return a.AddWith(name, conf, nil, "", "") }
+
+// AddWith also takes what an OpenVPN profile may need besides itself.
+func (a *App) AddWith(name, conf string, files []File, user, pass string) error {
 	a.op.Lock()
 	defer a.op.Unlock()
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }) {
 		return errors.New("Bitte einen Namen mit höchstens 40 Zeichen angeben")
 	}
-	conf = wgquick.Repair(conf)
-	if !wgquick.Is(conf) {
-		return errors.New("Das ist keine WireGuard-Datei: [Interface] und [Peer] fehlen")
+	var err error
+	if openvpn.IsProfile(conf) {
+		conf, err = completeOVPN(conf, files, user, pass)
+	} else {
+		conf, err = checkWG(conf)
 	}
-	for _, i := range wgquick.Check(conf).Issues {
-		if i.Level == wgquick.LevelError {
-			return fmt.Errorf("Zeile %d: %s. %s", i.Line, i.DE, i.HintDE)
-		}
-	}
-	if _, err := wgquick.Parse(conf); err != nil {
+	if err != nil {
 		return err
 	}
-	err := a.change(func(c *Config) error {
+	err = a.change(func(c *Config) error {
 		if len(c.Tunnels) >= maxTunnels {
 			return fmt.Errorf("Mehr als %d Tunnel gehen nicht", maxTunnels)
 		}
@@ -490,6 +500,20 @@ func (a *App) Add(name, conf string) error {
 		}
 	}
 	return err
+}
+
+func checkWG(conf string) (string, error) {
+	conf = wgquick.Repair(conf)
+	if !wgquick.Is(conf) {
+		return "", errors.New("Das ist weder eine WireGuard-Datei ([Interface] und [Peer] fehlen) noch ein OpenVPN-Profil (remote fehlt)")
+	}
+	for _, i := range wgquick.Check(conf).Issues {
+		if i.Level == wgquick.LevelError {
+			return "", fmt.Errorf("Zeile %d: %s. %s", i.Line, i.DE, i.HintDE)
+		}
+	}
+	_, err := wgquick.Parse(conf)
+	return conf, err
 }
 
 func index(c *Config, name string) (int, error) {
@@ -609,6 +633,7 @@ func (a *App) protect(f func(c *Config)) error {
 // TunnelStatus is one row of the page.
 type TunnelStatus struct {
 	Name     string `json:"name"`
+	Type     string `json:"type"` // wireguard, openvpn
 	Endpoint string `json:"endpoint"`
 	Enabled  bool   `json:"enabled"`
 	State    string `json:"state"` // off, starting, up, down, error
@@ -663,7 +688,12 @@ func (a *App) Status() Status {
 		s.Locked, _ = a.lock.Locked()
 	}
 	for _, t := range c.Tunnels {
-		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Endpoint: wgquick.Check(t.Conf).Endpoint}
+		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Type: "wireguard"}
+		if openvpn.IsProfile(t.Conf) {
+			ts.Type, ts.Endpoint = "openvpn", openvpn.FirstRemote(t.Conf)
+		} else {
+			ts.Endpoint = wgquick.Check(t.Conf).Endpoint
+		}
 		if p := problems[t.Name]; p != "" && t.Enabled {
 			ts.State, ts.Problem = "error", p
 		}
@@ -678,6 +708,11 @@ func (a *App) Status() Status {
 					ts.State = "starting"
 				default:
 					ts.State = "down"
+				}
+				if o, ok := u.(*uplink.OVPNUplink); ok && ts.State != "up" {
+					if e, _ := o.Status()["error"].(string); e != "" {
+						ts.State, ts.Problem = "error", ovpnError(e)
+					}
 				}
 			}
 		}

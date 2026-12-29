@@ -28,9 +28,11 @@ copy proxy splice.go
 copy sinkhole config.go engine.go mac.go names.go stats.go
 copy balancer balancer.go failover.go leastconn.go lowestrtt.go sticky.go
 # Not copied: uplink types and binds that need Linux or are out of scope
-# (OpenVPN, IPsec, Tailscale, provider clients, obfuscation).
+# (IPsec, Tailscale, provider clients, obfuscation).
 copy uplink uplink.go tunnel.go set.go health.go heal.go uapi.go \
-	wireguard.go amneziawg.go bind_chain.go ephemeral.go
+	wireguard.go amneziawg.go bind_chain.go ephemeral.go openvpn.go
+copy openvpn cbc.go client.go config.go data.go files.go fragment.go key.go \
+	packet.go pemcheck.go proxy.go reliable.go
 
 # uplink.New knows every uplink type of MPVPN; Lite calls NewWGUplink itself.
 awk '/^\/\/ New starts an uplink of the type/ {exit} {print}' "$dst/uplink/tunnel.go" >"$dst/uplink/tunnel.tmp"

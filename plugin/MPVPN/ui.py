@@ -11,9 +11,10 @@ from Components.Pixmap import Pixmap
 from Screens.ChoiceBox import ChoiceBox
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
+from Screens.VirtualKeyBoard import VirtualKeyBoard
 from Tools.LoadPixmap import LoadPixmap
 
-from .client import call, findConfigs, headline, nameOf, tunnelLine
+from .client import call, findConfigs, headline, needsLogin, tunnelLine
 
 STRATEGIES = (
 	("sites", "Nach Webseite"),
@@ -127,7 +128,7 @@ class MPVPNMain(Base):
 		self.headline(*headline(status))
 		detail = [status[k] for k in ("error", "guard_error") if status.get(k)]
 		if not status["tunnels"]:
-			detail.append("Noch kein Tunnel. Drücke Blau und füge die WireGuard-Datei mit dem Handy ein, oder lege sie auf einen USB-Stick und drücke OK.")
+			detail.append("Noch kein Tunnel. Drücke Blau und füge die Datei deines Anbieters (WireGuard oder OpenVPN) mit dem Handy ein, oder lege sie auf einen USB-Stick und drücke OK.")
 		elif not detail:
 			detail.append("Verteilung: %s. Kill-Switch: %s. OK öffnet das Menü des Tunnels." % (dict(STRATEGIES).get(status["strategy"], ""), "ein" if status["kill_switch"] else "aus"))
 		self["detail"].setText("\n".join(detail))
@@ -205,10 +206,25 @@ class MPVPNMain(Base):
 			if not self.alive:
 				return
 			if not files:
-				self.info("Keine WireGuard-Datei gefunden. Lege die Datei (Endung .conf) auf einen USB-Stick, nicht in einen Unterordner, oder drücke Blau und nimm das Handy.")
+				self.info("Keine WireGuard- oder OpenVPN-Datei gefunden. Lege die Datei (Endung .conf oder .ovpn) auf einen USB-Stick, nicht in einen Unterordner, oder drücke Blau und nimm das Handy.")
 				return
-			self.choose("Welche Datei?", [(path, lambda p=path, c=conf: self.do("tunnel/add", {"name": nameOf(p), "conf": c})) for path, conf in files])
+			self.choose("Welche Datei?", [(path, lambda f=form: self.addTunnel(f)) for path, form in files])
 		threads.deferToThread(findConfigs).addCallback(found)
+
+	def addTunnel(self, form):
+		if not needsLogin(form):
+			self.do("tunnel/add", form)
+			return
+
+		def gotPass(text):
+			if text:
+				self.do("tunnel/add", dict(form, **{"user": self.user, "pass": text}))
+
+		def gotUser(text):
+			if text:
+				self.user = text
+				self.session.openWithCallback(gotPass, VirtualKeyBoard, title="OpenVPN-Passwort")
+		self.session.openWithCallback(gotUser, VirtualKeyBoard, title="OpenVPN-Benutzername deines Anbieters")
 
 	def settings(self):
 		s = self.status

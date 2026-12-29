@@ -49,6 +49,7 @@ class Screen(dict):
     def close(self): self.closed = True; [f() for f in self.onClose]
 class MessageBox: TYPE_ERROR, TYPE_INFO, TYPE_YESNO = 1, 2, 3
 class ChoiceBox: pass
+class VirtualKeyBoard: pass
 class Entry(list):
     value = ["/etc/x"]
     def save(self): self.saved = True
@@ -60,7 +61,7 @@ module("enigma", eTimer=Timer, getDesktop=lambda n: Desktop())
 module("twisted.internet", threads=types.SimpleNamespace(deferToThread=lambda f, *a, **k: Deferred(f, a, k)))
 for n, c in (("ActionMap", ActionMap), ("Label", Widget), ("MenuList", Widget), ("Pixmap", Widget)): module("Components." + n, **{n: c})
 module("Components.config", config=types.SimpleNamespace(plugins=types.SimpleNamespace(configurationbackup=types.SimpleNamespace(backupdirs=backup))))
-module("Screens.ChoiceBox", ChoiceBox=ChoiceBox); module("Screens.MessageBox", MessageBox=MessageBox); module("Screens.Screen", Screen=Screen)
+module("Screens.ChoiceBox", ChoiceBox=ChoiceBox); module("Screens.VirtualKeyBoard", VirtualKeyBoard=VirtualKeyBoard); module("Screens.MessageBox", MessageBox=MessageBox); module("Screens.Screen", Screen=Screen)
 module("Tools.LoadPixmap", LoadPixmap=lambda p, cached: open(p, "rb").read()[:4])
 module("Plugins.Plugin", PluginDescriptor=PluginDescriptor)
 
@@ -98,7 +99,7 @@ try:
         time.sleep(.1)
     time.sleep(.3); m.refresh()
     assert "Nicht verbunden" in m["state_yellow"].text and "Noch kein Tunnel" in m["detail"].text, m["state_yellow"].text
-    m["actions"].actions["ok"](); assert "Keine WireGuard-Datei" in d.log[-1][1][0]
+    m["actions"].actions["ok"](); assert "Keine WireGuard- oder" in d.log[-1][1][0]
     os.mkdir(T + "/usb")
     key = "aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gd28="
     open(T + "/usb/Zürich.conf", "w").write(f"[Interface]\nPrivateKey = {key}\nAddress = 10.2.0.2/32\nDNS = 10.2.0.1\n[Peer]\nPublicKey = {key}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 192.0.2.1:51820\n")
@@ -116,6 +117,16 @@ try:
     d.answers = ["Lecktest"]; m["actions"].actions["yellow"](); assert "zuerst verbinden" in d.log[-1][1][0]
     d.answers = ["Löschen", False]; m["actions"].actions["ok"](); assert m.status["tunnels"]
     d.answers = ["Löschen", True]; m["actions"].actions["ok"](); assert not m.status["tunnels"] and m["list"].at == 0
+    ca = subprocess.run("openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=ca -keyout /dev/null -days 30".split(), capture_output=True).stdout
+    open(T + "/usb/ca.crt", "wb").write(ca)
+    open(T + "/usb/Firma.ovpn", "w").write("client\ndev tun\nremote vpn.example.com 1194\nca C:\\\\x\\\\ca.crt\nauth-user-pass\ncipher AES-256-GCM\n")
+    d.answers = ["Firma", "sven", ""]; m["actions"].actions["ok"](); assert not m.status["tunnels"]
+    d.answers = ["Firma", "user", "geheim"]; m["actions"].actions["ok"]()
+    assert m["list"].list[0][0].startswith("Firma (OpenVPN)"), (m["list"].list, d.log[-1])
+    saved = json.load(open(T + "/etc/config.json"))["tunnels"][0]["conf"]; assert "user\ngeheim" in saved and "BEGIN CERTIFICATE" in saved
+    open(T + "/usb/pw.txt", "w").write("a\nb\n"); open(T + "/usb/Zwei.ovpn", "w").write("client\nremote x 1\nca ca.crt\nauth-user-pass pw.txt\n")
+    m["list"].at = 1; d.answers = ["Zwei"]; m["actions"].actions["ok"]()
+    assert len(m.status["tunnels"]) == 2, d.log[-1]
     m["actions"].actions["blue"](); s = d.last
     assert re.fullmatch(r"\d{6}", s["code"].text) and s["url"].text.startswith("http://") and s["qr"].pixmap == b"\x89PNG", s["text"].text
     m.close()
