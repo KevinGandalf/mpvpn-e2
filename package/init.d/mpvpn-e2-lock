@@ -1,0 +1,13 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          mpvpn-e2-lock
+# Required-Start:    $local_fs
+# Required-Stop:
+# Default-Start:     S
+# Default-Stop:
+# Short-Description: MPVPN: no internet before the tunnels are up
+### END INIT INFO
+# Runs before the network. Does nothing unless the kill switch is to be on.
+[ "$1" = start ] || exit 0
+/usr/bin/mpvpn-e2 -lock
+exit 0

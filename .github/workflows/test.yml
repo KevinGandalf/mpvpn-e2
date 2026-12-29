@@ -1,0 +1,27 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get install -y wireguard-tools
+      - run: go vet ./cmd/... ./internal/...
+      - run: go test ./internal/...
+      - run: CGO_ENABLED=0 go build -o /tmp/mpvpn-e2 ./cmd/mpvpn-e2
+      - run: python3 tests/plugin_test.py /tmp/mpvpn-e2
+      - run: sudo python3 tests/e2e.py /tmp/mpvpn-e2
+      - run: python3 scripts/build.py 0.0.${{ github.run_number }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipk
+          path: dist/*.ipk
