@@ -41,6 +41,8 @@ td:first-child{width:32%}
 .models i{display:none}
 .models .g td{color:#38bdf8;font-weight:700;font-size:1rem;padding-top:1.6rem}
 sup{font-size:.7em;line-height:0}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;color:#e2e8f0;overflow-wrap:anywhere}
+pre+p,table+p{margin-top:1rem}
 .note{font-size:.85rem;margin-bottom:.5rem}
 footer{text-align:center;padding:3rem 1rem;font-size:.85rem;border-top:1px solid #1e293b}
 footer p{color:#64748b;margin-bottom:.5rem}
@@ -82,6 +84,7 @@ footer p{color:#64748b;margin-bottom:.5rem}
 <span class="b">openATV</span>
 <span class="b">ARM + MIPS</span>
 </div>
+<a class="btn" href="#install"><span data-l="en">Install</span><span data-l="de">Installieren</span></a><a class="btn" href="#guide"><span data-l="en">Guide</span><span data-l="de">Anleitung</span></a>
 </section>
 
 <div class="container">
@@ -104,7 +107,7 @@ footer p{color:#64748b;margin-bottom:.5rem}
 <tr><td><strong><span data-l="en">Interface</span><span data-l="de">Bedienung</span></strong></td><td><span data-l="en">in German</span><span data-l="de">auf Deutsch</span></td></tr>
 </table>
 
-<h2><span data-l="en">Install</span><span data-l="de">Installieren</span></h2>
+<h2 id="install"><span data-l="en">Install</span><span data-l="de">Installieren</span></h2>
 <p><span data-l="en">Run these commands on the receiver as root (SSH or Telnet). They pick the package for your processor. Updates then come through the package manager.</span><span data-l="de">Führe diese Befehle auf dem Receiver als root aus (SSH oder Telnet). Sie wählen das Paket für deinen Prozessor. Updates kommen danach über die Paketverwaltung.</span></p>
 <pre>case $(uname -m) in arm*) A=arm ;; aarch64) A=aarch64 ;; *) A=mips ;; esac
 [ $A = aarch64 ] &amp;&amp; [ ! -e /lib/ld-linux-aarch64.so.1 ] &amp;&amp; A=arm
@@ -113,6 +116,40 @@ opkg update &amp;&amp; opkg install enigma2-plugin-extensions-mpvpn</pre>
 <p><span data-l="en">Then restart Enigma2. MPVPN is in the list of plugins.</span><span data-l="de">Starte danach Enigma2 neu. MPVPN steht bei den Erweiterungen.</span></p>
 <h3><span data-l="en">Single files</span><span data-l="de">Einzelne Dateien</span></h3>
 <p><a href="arm/@FILE@_arm.ipk">ARM</a> · <a href="mips/@FILE@_mips.ipk">MIPS</a> · <a href="aarch64/@FILE@_aarch64.ipk">ARM 64</a></p>
+
+<h2 id="guide"><span data-l="en">Guide</span><span data-l="de">Anleitung</span></h2>
+<h3><span data-l="en">1. Add a tunnel</span><span data-l="de">1. Tunnel hinzufügen</span></h3>
+<p><span data-l="en">Download a file from your VPN provider: WireGuard or AmneziaWG (<code>.conf</code>) or OpenVPN (<code>.ovpn</code>). You need one file for each tunnel.</span><span data-l="de">Lade bei deinem VPN-Anbieter eine Datei herunter: WireGuard oder AmneziaWG (<code>.conf</code>) oder OpenVPN (<code>.ovpn</code>). Für jeden Tunnel brauchst du eine eigene Datei.</span></p>
+<table>
+<tr><td><strong><span data-l="en">With your phone</span><span data-l="de">Mit dem Handy</span></strong></td><td><span data-l="en">Open MPVPN on the TV and press blue. Scan the QR code, then choose “Tunnel hinzufügen” on the page.</span><span data-l="de">Öffne MPVPN am Fernseher und drücke Blau. Scanne den QR-Code und wähle auf der Seite „Tunnel hinzufügen“.</span></td></tr>
+<tr><td><strong><span data-l="en">From a USB stick</span><span data-l="de">Vom USB-Stick</span></strong></td><td><span data-l="en">Put the file on the stick, not in a folder. In MPVPN, choose “Tunnel aus Datei hinzufügen” and press OK. Files in <code>/tmp</code> are found, too.</span><span data-l="de">Lege die Datei auf den Stick, nicht in einen Ordner. Wähle in MPVPN „Tunnel aus Datei hinzufügen“ und drücke OK. Dateien in <code>/tmp</code> findet MPVPN auch.</span></td></tr>
+<tr><td><strong><span data-l="en">OpenVPN</span><span data-l="de">OpenVPN</span></strong></td><td><span data-l="en">If the profile names certificates or keys as separate files, choose them together with it or put them next to it. MPVPN asks for user name and password when the profile needs them.</span><span data-l="de">Nennt das Profil Zertifikate oder Schlüssel als eigene Dateien, wähle sie mit aus oder lege sie daneben. Nach Benutzername und Passwort fragt MPVPN, wenn das Profil sie braucht.</span></td></tr>
+</table>
+<h3><span data-l="en">2. Connect with the remote control</span><span data-l="de">2. Mit der Fernbedienung bedienen</span></h3>
+<table>
+<tr><td><strong><span data-l="en">Green</span><span data-l="de">Grün</span></strong></td><td><span data-l="en">connect or disconnect</span><span data-l="de">verbinden oder trennen</span></td></tr>
+<tr><td><strong><span data-l="en">Red</span><span data-l="de">Rot</span></strong></td><td><span data-l="en">block the internet by hand, or lift the block</span><span data-l="de">Internet von Hand sperren oder die Sperre aufheben</span></td></tr>
+<tr><td><strong><span data-l="en">Yellow</span><span data-l="de">Gelb</span></strong></td><td><span data-l="en">kill switch, connect after switching on, ad blocker, spreading, leak test, system check</span><span data-l="de">Kill-Switch, Start nach dem Einschalten, Werbeblocker, Verteilung, Lecktest, Systemprüfung</span></td></tr>
+<tr><td><strong><span data-l="en">Blue</span><span data-l="de">Blau</span></strong></td><td><span data-l="en">QR code and digits for your phone</span><span data-l="de">QR-Code und Ziffern für das Handy</span></td></tr>
+<tr><td><strong><span data-l="en">OK</span><span data-l="de">OK</span></strong></td><td><span data-l="en">switch a tunnel on or off, move it to the top, delete it, or add one from a file</span><span data-l="de">Tunnel ein- oder ausschalten, an die erste Stelle setzen, löschen oder aus einer Datei hinzufügen</span></td></tr>
+</table>
+<h3><span data-l="en">3. All settings in the browser</span><span data-l="de">3. Alle Einstellungen im Browser</span></h3>
+<p><span data-l="en">The receiver has its own page with all settings, including split tunnelling and the lists of the ad blocker. Press blue on the TV and scan the QR code, or open the address shown, <code>http://&lt;receiver address&gt;:7878</code>, on a PC and enter the six digits.</span><span data-l="de">Der Receiver hat eine eigene Seite mit allen Einstellungen, auch für Split-Tunneling und die Listen des Werbeblockers. Drücke am Fernseher Blau und scanne den QR-Code, oder öffne am PC die angezeigte Adresse <code>http://&lt;Adresse des Receivers&gt;:7878</code> und gib die sechs Ziffern ein.</span></p>
+<p><span data-l="en">Phone or PC must be in the same network. The code works once and for 10 minutes, after that you stay logged in for 12 hours. The page is not encrypted, so use it only in your own network.</span><span data-l="de">Handy oder PC müssen im selben Netz sein. Der Code gilt einmal und 10 Minuten lang, danach bleibst du 12 Stunden angemeldet. Die Seite ist nicht verschlüsselt, nutze sie nur im eigenen Netz.</span></p>
+<h3><span data-l="en">4. Check</span><span data-l="de">4. Prüfen</span></h3>
+<p><span data-l="en">Yellow, then “Lecktest”, shows whether websites see your own address, and whether IPv6 or name lookups get past the tunnels.</span><span data-l="de">Gelb und dann „Lecktest“ zeigt, ob Webseiten deine eigene Adresse sehen und ob IPv6 oder Namensabfragen am Tunnel vorbeigehen.</span></p>
+
+<h2 id="help"><span data-l="en">If something does not work</span><span data-l="de">Wenn etwas klemmt</span></h2>
+<table>
+<tr><td><strong><span data-l="en">No internet</span><span data-l="de">Kein Internet</span></strong></td><td><span data-l="en">The kill switch blocks as long as no tunnel works. “Trennen” (green) or “Sperre aufheben” (red) opens the receiver up again.</span><span data-l="de">Der Kill-Switch sperrt, solange kein Tunnel steht. „Trennen“ (Grün) oder „Sperre aufheben“ (Rot) gibt den Receiver wieder frei.</span></td></tr>
+<tr><td><strong><span data-l="en">Not reachable from outside</span><span data-l="de">Von außen nicht erreichbar</span></strong></td><td><span data-l="en">While connected, port forwarding from the internet to the receiver does not work. In your own network it stays reachable.</span><span data-l="de">Solange MPVPN verbunden ist, geht keine Portfreigabe aus dem Internet zum Receiver. Im eigenen Netz bleibt er erreichbar.</span></td></tr>
+<tr><td><strong><span data-l="en">Wrong package</span><span data-l="de">Falsches Paket</span></strong></td><td><span data-l="en">The installation stops without changing anything and names the right file.</span><span data-l="de">Die Installation bricht ab, ohne etwas zu ändern, und nennt die richtige Datei.</span></td></tr>
+<tr><td><strong><span data-l="en">OpenVPN profile refused</span><span data-l="de">OpenVPN-Profil abgelehnt</span></strong></td><td><span data-l="en">TAP, compression, <code>.p12</code> files and keys with a passphrase do not work.</span><span data-l="de">TAP, Komprimierung, <code>.p12</code>-Dateien und Schlüssel mit Kennwort gehen nicht.</span></td></tr>
+</table>
+<p><span data-l="en">On the receiver (SSH or Telnet):</span><span data-l="de">Auf dem Receiver (SSH oder Telnet):</span></p>
+<pre>/etc/init.d/mpvpn-e2 release   # <span data-l="en">stop and lift the block</span><span data-l="de">beenden und Sperre aufheben</span>
+/etc/init.d/mpvpn-e2 start     # <span data-l="en">start again</span><span data-l="de">wieder starten</span>
+cat /run/mpvpn-e2/log.txt      # <span data-l="en">log</span><span data-l="de">Protokoll</span></pre>
 
 <h2><span data-l="en">Remove</span><span data-l="de">Entfernen</span></h2>
 <pre>opkg remove enigma2-plugin-extensions-mpvpn
