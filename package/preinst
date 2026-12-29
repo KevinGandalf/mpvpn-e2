@@ -1,0 +1,27 @@
+#!/bin/sh
+[ -n "$D" ] && exit 0
+case "$(uname -m)" in arm*) M=arm ;; aarch64) M=aarch64 ;; mips*) M=mips ;; *) M=$(uname -m) ;; esac
+# A 32-bit image can run on a 64-bit kernel
+[ $M = aarch64 ] && [ ! -e /lib/ld-linux-aarch64.so.1 ] && [ ! -e /lib64/ld-linux-aarch64.so.1 ] && M=arm
+if [ $M != @ARCH@ ]; then
+	echo "FALSCHES PAKET: Dieser Receiver braucht die Datei mit \"$M\" im Namen, das hier ist \"@ARCH@\". Es wurde nichts veraendert."
+	echo "WRONG PACKAGE: this receiver needs the file with \"$M\" in its name. Nothing was changed."
+	exit 1
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+	echo "Dieses Image hat kein Python 3. MPVPN braucht ein aktuelles Image, zum Beispiel openATV 7. Es wurde nichts veraendert."
+	exit 1
+fi
+FREE=$(df -k /usr 2>/dev/null | awk 'NR>1 {x=$(NF-2)} END {print x}')
+if [ -x /usr/bin/mpvpn-e2 ]; then
+	/etc/init.d/mpvpn-e2 stop # an update; the kill switch stays on
+else
+	case "$FREE" in
+	"" | *[!0-9]*) ;;
+	*) if [ "$FREE" -lt @NEED@ ]; then
+		echo "ZU WENIG PLATZ: $((FREE/1024)) MB sind frei, MPVPN braucht $((@NEED@/1024)) MB. Es wurde nichts veraendert."
+		exit 1
+	fi ;;
+	esac
+fi
+exit 0

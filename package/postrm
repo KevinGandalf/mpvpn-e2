@@ -1,0 +1,11 @@
+#!/bin/sh
+[ -n "$D" ] && exit 0
+case "$1" in upgrade) exit 0 ;; esac
+command -v update-rc.d >/dev/null 2>&1 && {
+	update-rc.d -f mpvpn-e2-lock remove
+	update-rc.d -f mpvpn-e2 remove
+} >/dev/null 2>&1
+rm -f /etc/rc?.d/S??mpvpn-e2 /etc/rc?.d/K??mpvpn-e2 /etc/rcS.d/S45mpvpn-e2-lock
+rm -rf /usr/lib/enigma2/python/Plugins/Extensions/MPVPN
+[ -d /etc/mpvpn-e2 ] && echo "Deine Tunnel liegen noch in /etc/mpvpn-e2. Zum Loeschen: rm -r /etc/mpvpn-e2"
+exit 0

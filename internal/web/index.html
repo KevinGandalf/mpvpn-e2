@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPVPN E2</title>
+<link rel="icon" href="{{logo}}">
+<style nonce="{{nonce}}">
+:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#a3b1c6;--accent:#38bdf8;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;color-scheme:dark}
+@media(prefers-color-scheme:light){:root{--bg:#f1f5f9;--card:#fff;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--accent:#0369a1;--ok:#15803d;--warn:#a16207;--bad:#b91c1c;color-scheme:light}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:1.5rem 1rem 3rem}
+header{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}h1{font-size:1.5rem;margin:0;flex:1}
+h2{font-size:1.1rem}p{margin:.4rem 0}.muted{color:var(--muted)}.small{font-size:.88rem}
+details.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:0 1.2rem;margin:1rem 0}
+summary{cursor:pointer}details.card>summary{display:flex;align-items:center;gap:.6rem;padding:.9rem 0;list-style:none}details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::before{content:"";width:.5rem;height:.5rem;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;margin:0 .2rem}details.card[open]>summary::before{transform:rotate(45deg)}
+details.card[open]{padding-bottom:1rem}summary h2{margin:0;flex:1}summary .hint{color:var(--muted);font-size:.88rem;text-align:right}details.sub{border-top:1px solid var(--border);padding:.6rem 0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{padding:.45rem .9rem;border:1px solid var(--border);border-radius:8px;background:transparent;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,textarea,select{width:100%;padding:.5rem;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+textarea{font-family:Consolas,monospace;font-size:.85rem;min-height:9rem}label{display:block;margin:.6rem 0 .2rem}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:12rem}
+.item{border-top:1px solid var(--border);padding:.7rem 0}.item:first-child{border-top:0}
+.state{font-weight:600;white-space:nowrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.unknown{color:var(--muted)}
+#msg:not(:empty){background:var(--card);border:1px solid var(--bad);border-radius:8px;padding:.6rem 1rem}
+.check{width:auto;margin-right:.5rem}pre{white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:20rem;overflow:auto}
+</style></head><body><main>
+<header><img src="{{logo}}" alt="" width="40" height="40"><h1>MPVPN E2</h1><button id="lock" type="button" hidden>Internet sperren</button><button id="free" type="button" hidden>Internet freigeben</button><button id="toggle" class="main" type="button" disabled>…</button></header>
+<p id="msg" role="alert"></p>
+<details class="card" id="s-state" open><summary><h2 id="headline">Lade …</h2></summary><p id="detail" class="muted"></p></details>
+<details class="card" id="s-tunnels" open><summary><h2>Tunnel</h2><span class="hint" id="h-tunnels"></span></summary><div id="tunnels"></div>
+<details id="adder"><summary>Tunnel hinzufügen</summary>
+<p class="small muted">WireGuard- oder OpenVPN-Datei deines Anbieters auswählen oder den Inhalt einfügen. Gehören zu einem OpenVPN-Profil weitere Dateien (.crt, .key), wähle sie zusammen aus. Für mehrere Tunnel brauchst du mehrere Dateien.</p>
+<label for="file">Dateien (.conf, .ovpn)</label><input id="file" type="file" multiple><p id="chosen" class="small muted"></p>
+<label for="name">Name</label><input id="name" maxlength="40" autocomplete="off">
+<label for="conf">Inhalt</label><textarea id="conf" spellcheck="false" autocomplete="off"></textarea>
+<div id="login" hidden><p class="small muted">Dieses Profil braucht die OpenVPN-Zugangsdaten deines Anbieters. Oft sind das andere als für die Webseite des Anbieters.</p>
+<label for="user">Benutzername</label><input id="user" autocomplete="off" autocapitalize="none" spellcheck="false">
+<label for="pass">Passwort</label><input id="pass" type="password" autocomplete="off"></div>
+<p><button id="add" type="button">Hinzufügen</button></p></details></details>
+<details class="card" id="s-block" open><summary><h2>Werbeblocker</h2><span class="hint" id="h-block"></span></summary>
+<label><input id="bon" type="checkbox" class="check">Werbung und Tracker sperren</label>
+<p class="small muted">Gilt für alle Programme auf dem Receiver, solange er verbunden ist, nicht für andere Geräte im Haus. Werbung, die eine App von ihrer eigenen Adresse lädt (zum Beispiel YouTube), lässt sich so nicht sperren.</p>
+<div id="bbox" hidden><p id="bstat"></p><p id="blists" class="small muted"></p>
+<p class="row"><button id="bpause" type="button">5 Minuten pausieren</button><button id="bload" type="button">Listen jetzt laden</button></p>
+<details class="sub" id="s-recent"><summary>Zuletzt gesperrt</summary><p class="small muted">Funktioniert eine Seite nicht mehr, erlaube hier den passenden Namen. Die Liste steht nur im Arbeitsspeicher.</p><div id="brecent"></div></details>
+<details class="sub" id="s-lists"><summary>Listen</summary>
+<label for="blevel">Stärke</label><select id="blevel"></select>
+<div id="bextra"></div>
+<label for="bown">Eigene Listen, eine https-Adresse je Zeile</label><textarea id="bown" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="bsave" type="button">Listen übernehmen</button></p>
+<p class="small muted">Die Listen kommen von HaGeZi (GPL-3.0) und werden einmal am Tag durch einen Tunnel geladen.</p></details>
+<details class="sub" id="s-names"><summary>Ausnahmen und eigene Sperren</summary>
+<label for="ballow">Immer erlauben, ein Name je Zeile</label><textarea id="ballow" spellcheck="false" autocomplete="off"></textarea>
+<label for="bdeny">Immer sperren, ein Name je Zeile</label><textarea id="bdeny" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="bnames" type="button">Namen übernehmen</button></p>
+<p class="small muted">Ein Name gilt samt allen Unterdomains und geht vor den Listen.</p></details></div></details>
+<details class="card" id="s-set" open><summary><h2>Einstellungen</h2></summary>
+<label for="strategy">Verteilung der Verbindungen</label>
+<select id="strategy"><option value="sites">Je Webseite ein fester Tunnel (empfohlen)</option><option value="leastconn">Tunnel mit den wenigsten Verbindungen</option><option value="lowest-rtt">Immer der schnellste Tunnel</option><option value="failover">Nur der oberste Tunnel, die anderen als Ersatz</option></select>
+<p class="small muted">Gilt für neue Verbindungen. Ein einzelner Download wird durch mehrere Tunnel nicht schneller.</p>
+<label><input id="kill" type="checkbox" class="check">Kill-Switch: Nichts geht am Tunnel vorbei ins Internet</label>
+<p class="small muted">Gilt ab „Verbinden“, auch wenn MPVPN abstürzt oder der Receiver neu startet. „Trennen“ hebt die Sperre auf. Geräte im eigenen Netz bleiben erreichbar. Mit „Internet sperren“ ganz oben sperrst du sofort von Hand, auch ohne Tunnel.</p>
+<label><input id="autostart" type="checkbox" class="check">Nach dem Einschalten des Receivers wieder verbinden</label>
+<p class="small muted">Gilt, wenn MPVPN beim Ausschalten verbunden war.</p></details>
+<details class="card" id="s-leak"><summary><h2>Leak-Test</h2></summary>
+<p class="small muted">Der Receiver fragt ipinfo.io oder einen ähnlichen Dienst nach seinen Adressen und versucht, Cloudflare über IPv6 zu erreichen. Geprüft wird der Receiver, nicht dieses Handy.</p>
+<p><button id="leak" type="button">Test starten</button></p><div id="leakout" aria-live="polite"></div></details>
+<details class="card" id="s-check"><summary><h2>Systemprüfung</h2></summary>
+<p class="small muted">Prüft TUN-Treiber, Weg ins Internet und Kill-Switch auf dem Receiver.</p>
+<p><button id="check" type="button">Prüfen</button></p><div id="checkout" aria-live="polite"></div></details>
+<details class="card" id="s-log"><summary><h2>Protokoll</h2></summary><p class="row"><button id="log" type="button">Anzeigen</button></p><pre id="logout"></pre></details>
+<p class="small muted">Version <span id="version"></span>, Prototyp</p>
+</main><script nonce="{{nonce}}">
+'use strict';
+const $=i=>document.getElementById(i);let st=null,busy=false,ended=false;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+async function call(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-MPVPN':'1'},body:JSON.stringify(body)};
+  let r;try{r=await fetch('/api/'+path,o)}catch(e){throw new Error('MPVPN antwortet nicht. Ist der Receiver an?')}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Fehler '+r.status);return d}
+const say=t=>{$('msg').textContent=t||''};
+async function act(path,body){busy=true;say();try{show(await call(path,body));return true}catch(e){say(e.message);return false}finally{busy=false;await poll()}}
+const size=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1000&&i<4){n/=1000;i++}return n.toLocaleString('de-DE',{maximumFractionDigits:i?1:0})+' '+u[i]};
+const STATE={up:['verbunden','ok'],starting:['wartet auf Antwort','warn'],down:['ausgefallen','bad'],error:['Fehler','bad'],off:['aus','unknown']};
+// which sections are open is remembered in this browser
+let folds={};try{folds=JSON.parse(localStorage.getItem('folds'))||{}}catch(e){}
+for(const d of document.querySelectorAll('details[id^="s-"]')){if(d.id in folds)d.open=folds[d.id];d.addEventListener('toggle',()=>{folds[d.id]=d.open;try{localStorage.setItem('folds',JSON.stringify(folds))}catch(e){}if(d.open&&d.id==='s-block')blocker()})}
+let drawn='';
+function show(s){
+  st=s;if(s.version)$('version').textContent=s.version;
+  const up=s.tunnels.filter(t=>t.state==='up').length;
+  $('toggle').disabled=busy;$('toggle').textContent=s.connected?'Trennen':'Verbinden';
+  const h=$('headline');h.className=s.locked?'bad':!s.connected?'unknown':up?'ok':'bad';
+  h.textContent=s.locked?'Nicht verbunden, Internet gesperrt':!s.connected?'Nicht verbunden':up?'Verbunden über '+up+(up===1?' Tunnel':' Tunnel'):s.online?'Kein Tunnel antwortet':'Keine Netzwerkverbindung';
+  $('detail').textContent=s.locked?(s.error?s.error+' ':'')+(s.by_hand?'Du hast das Internet gesperrt.':'Der Kill-Switch sperrt das Internet, bis MPVPN verbunden ist.')+' Klicke auf „Verbinden“, oder gib das Internet ohne Schutz frei.':!s.connected?(s.error||'Der Receiver geht direkt ins Internet.'):up?
+    (s.card?'Netzwerk: '+s.card+'. ':'')+s.dns_queries.toLocaleString('de-DE')+' DNS-Anfragen, '+s.dns_failed.toLocaleString('de-DE')+' ohne Antwort.'+(s.kill_on?' Kill-Switch aktiv.':' Kill-Switch aus.')+(s.guard_error?' Problem mit dem Schutz: '+s.guard_error:''):
+    'Das Internet ist gesperrt, bis ein Tunnel wieder antwortet. Zum direkten Surfen auf „Trennen“ klicken.';
+  if(document.activeElement!==$('strategy'))$('strategy').value=s.strategy;
+  $('free').hidden=!s.locked;$('lock').hidden=s.locked;$('lock').disabled=busy;$('autostart').checked=s.autostart;$('kill').checked=s.kill_switch;
+  $('h-tunnels').textContent=s.tunnels.length?(s.connected?up+' von '+s.tunnels.filter(t=>t.enabled).length+' verbunden':s.tunnels.length+' gespeichert'):'';
+  $('h-block').textContent=s.blocker?'an':'aus';
+  const key=JSON.stringify([s.tunnels,s.connected,s.strategy]);if(key===drawn)return;drawn=key;
+  const focus=document.activeElement&&document.activeElement.dataset.k;
+  const box=$('tunnels');box.replaceChildren();
+  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Füge unten die WireGuard- oder OpenVPN-Datei deines Anbieters hinzu.','muted'));$('adder').open=$('s-tunnels').open=true}
+  s.tunnels.forEach((t,i)=>{
+    const d=el('div',null,'item'),r=el('div',null,'row'),n=el('div',null,'grow');
+    n.append(el('strong',t.name),el('div',(t.type==='openvpn'?'OpenVPN, ':'')+t.endpoint,'small muted'));
+    let [label,cls]=STATE[t.state]||[t.state,''];if(t.state==='off'&&t.enabled)label='bereit';
+    r.append(n,el('span',label,'state '+cls));
+    const b=(text,k,f)=>{const x=el('button',text);x.type='button';x.dataset.k=k+t.name;x.setAttribute('aria-label',t.name+': '+text);x.addEventListener('click',f);r.append(x)};
+    if(s.strategy==='failover'&&i)b('Nach oben','f',()=>act('tunnel/first',{name:t.name}));
+    b(t.enabled?'Ausschalten':'Einschalten','e',()=>act('tunnel/enable',{name:t.name,on:!t.enabled}));
+    b('Löschen','d',e=>{const x=e.currentTarget;if(x.dataset.sure){act('tunnel/remove',{name:t.name});return}x.dataset.sure=1;x.textContent='Wirklich löschen?';x.classList.add('bad')});
+    d.append(r);
+    if(t.problem)d.append(el('p',t.problem,'small bad'));
+    if(t.state==='up'||t.state==='down')d.append(el('p',(t.rtt_ms?t.rtt_ms+' ms, ':'')+t.active+' Verbindungen, '+size(t.in)+' empfangen, '+size(t.out)+' gesendet','small muted'));
+    box.append(d)});
+  if(focus){const f=[...box.querySelectorAll('button')].find(x=>x.dataset.k===focus);if(f)f.focus()}}
+async function poll(){if(busy||ended)return;try{const s=await call('status');if(!busy)show(s);if($('s-block').open)blocker();if($('msg').dataset.lost){delete $('msg').dataset.lost;say()}}catch(e){$('msg').dataset.lost=1;say(e.message)}}
+const num=n=>n.toLocaleString('de-DE'),LEVEL={'hagezi-light':'Light: nur das Nötigste','hagezi-normal':'Normal (empfohlen)','hagezi-pro':'Pro: strenger, ab und zu eine Ausnahme nötig','hagezi-proplus':'Pro++: sehr streng'},
+  EXTRA={'hagezi-threats':'Zusätzlich Schadsoftware, Phishing und Betrug sperren','hagezi-doh':'Zusätzlich verschlüsselte DNS-Dienste sperren, mit denen Programme den Blocker umgehen'};
+for(const k in LEVEL)$('blevel').append(new Option(LEVEL[k],k));$('blevel').append(new Option('Keine, nur die Auswahl darunter',''));
+for(const k in EXTRA){const l=el('label'),c=el('input',null,'check');c.type='checkbox';c.dataset.list=k;l.append(c,EXTRA[k]);$('bextra').append(l)}
+// a field somebody is editing is left alone
+const filled={};function fill(id,v){const k=JSON.stringify(v);if(filled[id]===k)return;filled[id]=k;$(id).value=v}
+let blk=null,recent='',listed='';
+function showBlocker(b){
+  blk=b;$('bon').checked=b.enabled;$('bbox').hidden=!b.enabled;$('h-block').textContent=!b.enabled?'aus':b.state.paused_until?'pausiert':b.blocked?num(b.blocked)+' gesperrt':'an';if(!b.enabled)return;
+  $('bstat').textContent=b.state.paused_until?'Pausiert bis '+new Date(b.state.paused_until).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr.':b.total?num(b.blocked)+' von '+num(b.total)+' DNS-Anfragen gesperrt ('+Math.round(100*b.blocked/b.total)+' %), seit dem Programmstart oder dem Einschalten.':'Noch keine Anfragen gezählt.';
+  $('bpause').textContent=b.state.paused_until?'Weiter sperren':'5 Minuten pausieren';$('bload').disabled=!b.connected||b.state.busy;
+  $('blists').textContent=b.state.lists.map(l=>l.name+': '+(l.entries?num(l.entries)+' Namen'+(l.fetched_at?', Stand '+new Date(l.fetched_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):''):b.connected?(l.error?'':'wird geladen …'):'wird nach dem Verbinden geladen')+(l.error?' Laden fehlgeschlagen, neuer Versuch folgt ('+l.error+')':'')).join(' · ')||'Keine Liste ausgewählt.';
+  const L=JSON.stringify(b.lists);if(L!==listed){listed=L;$('blevel').value=Object.keys(LEVEL).find(k=>b.lists.includes(k))||'';for(const c of $('bextra').querySelectorAll('input'))c.checked=b.lists.includes(c.dataset.list);fill('bown',b.lists.filter(l=>l.startsWith('https://')).join('\n'))}
+  fill('ballow',b.allow.join('\n'));fill('bdeny',b.deny.join('\n'));
+  const R=JSON.stringify([b.recent,b.allow]);if(R===recent)return;recent=R;const focus=document.activeElement&&document.activeElement.dataset.n,box=$('brecent');box.replaceChildren();
+  if(!b.recent.length)box.append(el('p','Noch nichts gesperrt.','muted'));
+  for(const n of b.recent){const r=el('div',null,'row item'),t=el('div',null,'grow');t.append(el('strong',n.name),el('div',(n.count>1?n.count+'-mal, zuletzt ':'')+new Date(n.last).toLocaleTimeString('de-DE')+', '+(n.list||'eigene Sperre'),'small muted'));r.append(t);
+    if(b.allow.includes(n.name))r.append(el('span','erlaubt','state ok'));else{const x=el('button','Erlauben');x.type='button';x.dataset.n=n.name;x.setAttribute('aria-label',n.name+' erlauben');x.addEventListener('click',()=>ask('allow',{name:n.name}));r.append(x);if(focus===n.name)setTimeout(()=>x.focus())}box.append(r)}}
+let asking=false;
+async function blocker(){if(asking||ended)return;try{const b=await call('blocker');if(!asking)showBlocker(b)}catch(e){}}
+async function ask(path,body){asking=true;say();try{showBlocker(await call('blocker/'+path,body));return true}catch(e){say(e.message);if(blk)$('bon').checked=blk.enabled;return false}finally{asking=false}}
+$('bon').addEventListener('change',e=>ask('set',{enabled:e.target.checked}));
+$('bpause').addEventListener('click',()=>ask('pause',{minutes:blk&&blk.state.paused_until?0:5}));
+$('bload').addEventListener('click',()=>ask('refresh',{}));
+$('bsave').addEventListener('click',()=>{listed='';delete filled.bown;ask('set',{lists:[$('blevel').value,...[...$('bextra').querySelectorAll('input:checked')].map(c=>c.dataset.list),...$('bown').value.split(/\s+/)].filter(Boolean)}).then(ok=>{if(!ok&&blk)listed=JSON.stringify(blk.lists)})});
+$('bnames').addEventListener('click',()=>ask('set',{allow:$('ballow').value,deny:$('bdeny').value}).then(ok=>{if(ok){delete filled.ballow;delete filled.bdeny;showBlocker(blk)}}));
+$('toggle').addEventListener('click',()=>{const on=!st.connected;$('toggle').disabled=true;$('toggle').textContent=on?'Verbinde …':'Trenne …';act(on?'connect':'disconnect',{})});
+$('strategy').addEventListener('change',e=>act('strategy',{name:e.target.value}));
+for(const k of ['kill','autostart'])$(k).addEventListener('change',e=>act(k,{on:e.target.checked}));
+$('lock').addEventListener('click',()=>{$('lock').disabled=true;act('lock',{})});
+$('free').addEventListener('click',()=>act('disconnect',{}));
+// Files that are chosen but not added yet: profiles, and the certificates and
+// keys an OpenVPN profile may name.
+let extra=[],several=[];
+const needsLogin=t=>/^[ \t]*auth-user-pass\b/mi.test(t)&&!/^[ \t]*<auth-user-pass>/mi.test(t);
+const login=()=>{$('login').hidden=!(needsLogin($('conf').value)||several.some(p=>needsLogin(p.conf)))};
+const b64=async f=>{let s='';for(const b of new Uint8Array(await f.arrayBuffer()))s+=String.fromCharCode(b);return btoa(s)};
+function forget(){extra=[];several=[];for(const x of ['name','conf','file','user','pass'])$(x).value='';$('chosen').textContent='';$('name').disabled=$('conf').disabled=false;login()}
+const form=p=>({...p,files:/^\s*remote\s/mi.test(p.conf)?extra:[],user:$('user').value,pass:$('pass').value});
+$('conf').addEventListener('input',login);
+$('file').addEventListener('change',async e=>{
+  const fs=[...e.target.files];if(!fs.length)return;const base=f=>f.name.replace(/\.[^.]*$/,'').slice(0,40);
+  if(fs.some(f=>f.size>262144)){forget();say('Eine der Dateien ist zu groß für ein VPN-Profil.');return}
+  extra=[];several=[];const ps=[];
+  for(const f of fs){const t=await f.text();if(/^\s*\[interface\]/mi.test(t)||/^\s*remote\s/mi.test(t))ps.push({name:base(f),conf:t});else extra.push({name:f.name,data:await b64(f)})}
+  if(extra.length&&!ps.length&&$('conf').value){$('chosen').textContent='Dazu: '+extra.map(x=>x.name).join(', ');return}
+  if(!ps.length){forget();say('Das ist keine WireGuard- oder OpenVPN-Datei.');return}
+  if(ps.length===1){$('name').value=ps[0].name;$('conf').value=ps[0].conf}else{several=ps;$('name').value=$('conf').value=''}
+  $('name').disabled=$('conf').disabled=ps.length>1;
+  $('chosen').textContent=(ps.length>1?ps.length+' Tunnel: '+ps.map(p=>p.name).join(', ')+'. ':'')+(extra.length?'Dazu: '+extra.map(x=>x.name).join(', '):'');login()});
+$('add').addEventListener('click',async()=>{const b=$('add');b.disabled=true;
+  if(several.length){const bad=[],left=[];for(const p of several){try{show(await call('tunnel/add',form(p)))}catch(x){bad.push(p.name+': '+x.message);left.push(p)}}
+    if(left.length){several=left;$('chosen').textContent='Noch offen: '+left.map(p=>p.name).join(', ')}else{forget();$('adder').open=false}say(bad.join(' '))}
+  else if(await act('tunnel/add',form({name:$('name').value,conf:$('conf').value}))){forget();$('adder').open=false}
+  b.disabled=false});
+const WORD={ok:'in Ordnung',warn:'Hinweis',bad:'Problem',unknown:'unklar'};
+function results(box,list){for(const c of list){const d=el('div',null,'item'),r=el('div',null,'row');r.append(el('strong',c.title,'grow'),el('span',WORD[c.state],'state '+c.state));d.append(r,el('p',c.text));
+  box.append(d)}}
+$('check').addEventListener('click',async()=>{const b=$('check'),o=$('checkout');b.disabled=true;o.textContent='Prüfe …';try{const l=await call('check');o.replaceChildren();results(o,l)}catch(e){o.textContent=e.message}b.disabled=false});
+$('leak').addEventListener('click',async()=>{const b=$('leak'),o=$('leakout');b.disabled=true;o.textContent='Teste … (bis zu 30 Sekunden)';
+  try{const d=await call('leak');o.replaceChildren();results(o,d.results);
+    const w=x=>x.error?x.error:[x.ip,x.country,x.org].filter(Boolean).join(', ');
+    const u=el('div',null,'item');u.append(el('p','Dein Anschluss: '+w(d.line),'small'));for(const t of d.tunnels)u.append(el('p',t.name+': '+w(t),'small'));o.append(u)
+  }catch(e){o.textContent=e.message}b.disabled=false});
+$('log').addEventListener('click',async()=>{try{$('logout').textContent=(await call('log')).log||'Noch leer.'}catch(e){say(e.message)}});
+poll();setInterval(poll,2000);
+</script></body></html>

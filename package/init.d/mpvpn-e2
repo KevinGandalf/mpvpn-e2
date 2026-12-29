@@ -1,0 +1,49 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          mpvpn-e2
+# Required-Start:    $network
+# Required-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: MPVPN for Enigma2
+### END INIT INFO
+BIN=/usr/bin/mpvpn-e2
+RUN=/run/mpvpn-e2
+
+# Starts the service again after a crash. A normal end (exit 0) ends the loop.
+if [ "$1" = loop ]; then
+	mkdir -p $RUN && chmod 700 $RUN
+	echo $$ > $RUN/loop.pid
+	while :; do
+		$BIN 2> $RUN/error.txt && exit 0
+		[ -s $RUN/error.txt ] && cp $RUN/error.txt $RUN/crash.txt
+		sleep 5
+	done
+fi
+
+running() {
+	P=$(cat $RUN/loop.pid 2>/dev/null) && [ -n "$P" ] && grep -q mpvpn-e2 /proc/$P/cmdline 2>/dev/null
+}
+
+stop() {
+	running && kill "$P" 2>/dev/null
+	$BIN -quit
+	rm -f $RUN/loop.pid
+}
+
+case "$1" in
+start)
+	running && exit 0
+	if command -v setsid >/dev/null 2>&1; then
+		setsid /bin/sh "$0" loop </dev/null >/dev/null 2>&1 &
+	else
+		/bin/sh "$0" loop </dev/null >/dev/null 2>&1 &
+	fi
+	;;
+stop) stop ;; # the kill switch stays: use "release" to open the receiver up
+restart) stop; exec /bin/sh "$0" start ;;
+release) stop; $BIN -unlock ;;
+status) if running; then echo "running"; else echo "stopped"; exit 3; fi ;;
+*) echo "usage: $0 start|stop|restart|release|status"; exit 1 ;;
+esac
+exit 0
