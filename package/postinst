@@ -1,0 +1,16 @@
+#!/bin/sh
+[ -n "$D" ] && exit 0
+if ! /usr/bin/mpvpn-e2 -version >/dev/null 2>&1; then
+	echo "Das Programm laeuft auf diesem Receiver nicht. Bitte melde das Modell und die Ausgabe von: uname -a"
+	exit 1
+fi
+if command -v update-rc.d >/dev/null 2>&1; then
+	update-rc.d mpvpn-e2-lock start 45 S . >/dev/null 2>&1
+	update-rc.d mpvpn-e2 defaults 60 >/dev/null 2>&1
+else
+	ln -sf ../init.d/mpvpn-e2-lock /etc/rcS.d/S45mpvpn-e2-lock
+	for l in 2 3 4 5; do ln -sf ../init.d/mpvpn-e2 /etc/rc$l.d/S60mpvpn-e2; done
+fi
+/etc/init.d/mpvpn-e2 start
+echo "MPVPN ist installiert. Bitte Enigma2 neu starten, dann steht es unter Erweiterungen."
+exit 0

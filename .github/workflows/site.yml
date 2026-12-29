@@ -1,0 +1,34 @@
+name: site
+# Publishes e2.mpvpn.dev with the packages. Only by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, zum Beispiel 2026.12.29.1
+        required: true
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          echo "$VERSION" | grep -Eqx '[0-9]{4}(\.[0-9]+){2,3}'
+          python3 scripts/site.py "$VERSION" public
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4
