@@ -68,7 +68,7 @@ func TestAttacks(t *testing.T) {
 		want("no login: "+p, do("GET", "/api/"+p, ""), 401)
 	}
 	want("no login: disconnect", do("POST", "/api/disconnect", "{}", head("X-MPVPN", "1")), 401)
-	want("socket only: quit", do("POST", "/api/quit", "{}"), 405)
+	want("socket only: quit", do("POST", "/api/quit", "{}"), 404)
 	want("empty code, none shown", login(""), 401)
 
 	code := pair()
