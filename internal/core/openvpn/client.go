@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -449,12 +450,16 @@ func (s *Session) verifyServer(st tls.ConnectionState) error {
 	for _, c := range st.PeerCertificates[1:] {
 		inter.AddCert(c)
 	}
-	usage := []x509.ExtKeyUsage{x509.ExtKeyUsageAny}
-	if s.cfg.RemoteCertTLS == "server" {
-		usage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	}
-	if _, err := leaf.Verify(x509.VerifyOptions{Roots: s.cfg.CA, Intermediates: inter, KeyUsages: usage}); err != nil {
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: s.cfg.CA, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
 		return fmt.Errorf("server certificate: %w", err)
+	}
+	// The provider's CA also signs the certificates of its customers. None of
+	// them may pose as the server: with remote-cert-tls the certificate has to
+	// say "server" (like OpenVPN, Go's Verify lets one without any usage
+	// pass), otherwise it must at least not be a pure client certificate.
+	server := slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageServerAuth) || slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageAny)
+	if !server && (s.cfg.RemoteCertTLS == "server" || slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageClientAuth)) {
+		return errors.New("server certificate: not issued for a server (extended key usage)")
 	}
 	if n := s.cfg.VerifyX509Name; n != "" {
 		cn := leaf.Subject.CommonName
@@ -764,7 +769,9 @@ func (s *Session) renegotiate(id byte, first *ctrlPacket) {
 }
 
 // sendControl writes a control packet (adding session ids and acks).
-func (s *Session) sendControl(p *ctrlPacket, acks []uint32) error {
+func (s *Session) sendControl(q *ctrlPacket, acks []uint32) error {
+	c := *q // tick may send the same message again at the same time
+	p := &c
 	s.log.Debug("openvpn: control out", "op", opName(p.op), "key_id", p.keyID, "id", p.id, "acks", acks, "len", len(p.payload))
 	p.session = s.local
 	p.acks = acks

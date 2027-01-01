@@ -77,8 +77,55 @@ func same(a, b string) bool { return a != "" && subtle.ConstantTimeCompare([]byt
 
 // Serve answers browsers in the own network until l is closed.
 func (s *Server) Serve(l net.Listener) error {
-	srv := &http.Server{Handler: s.outer(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
-	return srv.Serve(l)
+	srv := &http.Server{Handler: s.outer(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+	return srv.Serve(&limited{Listener: l, open: map[string]int{}})
+}
+
+// maxPerAddress connections at once: any device of the own network gets this
+// far without a code, and the receiver has little memory.
+const maxPerAddress = 32
+
+type limited struct {
+	net.Listener
+	mu   sync.Mutex
+	open map[string]int
+}
+
+func (l *limited) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		host, _, _ := net.SplitHostPort(c.RemoteAddr().String())
+		l.mu.Lock()
+		ok := l.open[host] < maxPerAddress
+		if ok {
+			l.open[host]++
+		}
+		l.mu.Unlock()
+		if ok {
+			return &counted{Conn: c, end: func() {
+				l.mu.Lock()
+				defer l.mu.Unlock()
+				if l.open[host]--; l.open[host] == 0 {
+					delete(l.open, host)
+				}
+			}}, nil
+		}
+		c.Close()
+	}
+}
+
+type counted struct {
+	net.Conn
+	once sync.Once
+	end  func()
+}
+
+func (c *counted) Close() error {
+	c.once.Do(c.end)
+	return c.Conn.Close()
 }
 
 // ServeLocal answers the plugin. Only root can open the socket, so there is

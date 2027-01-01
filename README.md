@@ -56,7 +56,8 @@ Anmelden geht nur mit dem Code vom Fernseher.
 - OpenVPN: kein TAP, keine Komprimierung, keine `.p12`-Dateien, kein Schlüssel mit Kennwort. Das Passwort liegt mit im gespeicherten Profil.
 - 32-Bit-ARM und MIPS verschlüsseln in reiner Software. Wie schnell das auf einem Receiver ist, ist noch nicht gemessen.
 - Die Webseite ist nicht verschlüsselt. Nutze sie nur im eigenen Netz.
-- Die privaten Schlüssel liegen in `/etc/mpvpn-e2` (nur für root lesbar) und damit auch in der Sicherung von openATV.
+- Die privaten Schlüssel liegen in `/etc/mpvpn-e2` (nur für root lesbar) und damit auch in der Sicherung von openATV. Die Sicherung ist nicht verschlüsselt, und viele Images haben ab Werk kein root-Passwort: Setze eines (`passwd`), sonst liest jeder im Heimnetz die Schlüssel über FTP oder Telnet.
+- Die Pakete der Paketquelle sind nicht signiert. Ihre Echtheit hängt an HTTPS und an GitHub.
 - Split-Tunneling nach Programm unterscheidet keine Plugins: Sie laufen alle in Enigma2. Nimm dafür Domains oder Dienste.
 
 ## Wenn etwas klemmt
